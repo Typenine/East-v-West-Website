@@ -14,7 +14,7 @@ import {
   broadcastFaintTextStyle,
   PANEL,
 } from '@/lib/ui/broadcast-styles';
-import { LEAGUE_IDS } from '@/lib/constants/league';
+import { LEAGUE_IDS, getPlayoffTeamsForSeason } from '@/lib/constants/league';
 import type { TeamRow } from '@/types/trade-block';
 import type { HomepagePhase } from '@/lib/utils/countdown-resolver';
 import type { StandingsTeam } from './PlayoffRacePanel';
@@ -1060,9 +1060,10 @@ function LeagueSnapshot({
 
   const renderBubble = () => {
     const ordered = [...standings].sort((a, b) => a.seed - b.seed);
-    const bubble = ordered.filter((team) => team.seed >= 5 && team.seed <= 8);
-    const lastIn = ordered.find((team) => team.seed === 6);
-    const firstOut = ordered.find((team) => team.seed === 7);
+    const cutline = getPlayoffTeamsForSeason();
+    const bubble = ordered.filter((team) => team.seed >= cutline - 1 && team.seed <= cutline + 2);
+    const lastIn = ordered.find((team) => team.seed === cutline);
+    const firstOut = ordered.find((team) => team.seed === cutline + 1);
     return (
       <div className="space-y-4">
         <div className="space-y-2">
@@ -1093,7 +1094,7 @@ function LeagueSnapshot({
   };
 
   const renderPlayoffField = () => {
-    const field = [...standings].filter((team) => team.seed <= 6).sort((a, b) => a.seed - b.seed);
+    const field = [...standings].filter((team) => team.seed <= getPlayoffTeamsForSeason()).sort((a, b) => a.seed - b.seed);
     return (
       <div className="space-y-2">
         {field.map((team) => (
@@ -1176,7 +1177,7 @@ function LeagueSnapshot({
 }
 
 function PlayoffRaceSummary({ standings }: { standings: StandingsTeam[] }) {
-  const cutline = 6;
+  const cutline = getPlayoffTeamsForSeason();
   const inField = standings.filter((team) => team.seed <= cutline);
   const firstOut = standings.find((team) => team.seed === cutline + 1);
   const lastIn = standings.find((team) => team.seed === cutline);
@@ -1220,7 +1221,7 @@ function PlayoffRaceSummary({ standings }: { standings: StandingsTeam[] }) {
 }
 
 function PostseasonSummary({ standings }: { standings: StandingsTeam[] }) {
-  const cutline = 6;
+  const cutline = getPlayoffTeamsForSeason();
   const playoff = standings.filter((team) => team.seed <= cutline);
   const consolation = standings.filter((team) => team.seed > cutline);
   return (
@@ -1240,7 +1241,7 @@ function PostseasonSummary({ standings }: { standings: StandingsTeam[] }) {
               Consolation bracket
             </div>
             <ul className="space-y-1">
-              {consolation.slice(0, 3).map((team) => (
+              {consolation.map((team) => (
                 <li key={team.rosterId} className="flex items-center justify-between text-xs" style={broadcastMutedTextStyle}>
                   <span>{team.teamName}</span>
                   <span className="tabular-nums">{team.wins}–{team.losses}</span>

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { getPlayoffTeamsForSeason } from '@/lib/constants/league';
 import SectionHeader from '@/components/ui/SectionHeader';
 import { BroadcastPanel, BroadcastTeamLogo } from '@/components/ui/BroadcastPanel';
 import {
@@ -20,10 +21,10 @@ export type StandingsTeam = {
 
 type Props = {
   standings: StandingsTeam[];
-  playoffSpots?: number; // typically 6 in a 12-team league
+  playoffSpots?: number;
 };
 
-export default function PlayoffRacePanel({ standings, playoffSpots = 6 }: Props) {
+export default function PlayoffRacePanel({ standings, playoffSpots = getPlayoffTeamsForSeason() }: Props) {
   if (standings.length === 0) return null;
 
   const inPlayoffs    = standings.filter((t) => t.seed <= playoffSpots);

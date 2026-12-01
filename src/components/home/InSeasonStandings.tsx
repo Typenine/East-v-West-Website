@@ -1,10 +1,11 @@
 import Link from 'next/link';
+import { getPlayoffTeamsForSeason } from '@/lib/constants/league';
 import SectionHeader from '@/components/ui/SectionHeader';
 import { BroadcastPanel } from '@/components/ui/BroadcastPanel';
 import { broadcastBodyTextStyle, broadcastMutedTextStyle, PANEL } from '@/lib/ui/broadcast-styles';
 import type { StandingsTeam } from '@/components/home/PlayoffRacePanel';
 
-const PLAYOFF_TEAMS = 7;
+const PLAYOFF_TEAMS = getPlayoffTeamsForSeason();
 
 export default function InSeasonStandings({ standings }: { standings: StandingsTeam[] }) {
   const rows = [...standings].sort((a, b) => a.seed - b.seed);
@@ -21,7 +22,7 @@ export default function InSeasonStandings({ standings }: { standings: StandingsT
           </Link>
         }
       />
-      <BroadcastPanel accent="#2563eb" title="League table" meta="Top 7 make the playoffs">
+      <BroadcastPanel accent="#2563eb" title="League table" meta={`Top ${PLAYOFF_TEAMS} make the playoffs`}>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[560px] text-sm">
             <thead>
@@ -34,10 +35,10 @@ export default function InSeasonStandings({ standings }: { standings: StandingsT
               </tr>
             </thead>
             <tbody>
-              {rows.map((team, index) => {
+              {rows.map((team) => {
                 const games = team.wins + team.losses;
                 const avg = games > 0 ? team.fpts / games : 0;
-                const firstOutsidePlayoffs = index === PLAYOFF_TEAMS;
+                const firstOutsidePlayoffs = team.seed === PLAYOFF_TEAMS + 1;
                 return (
                   <tr
                     key={team.rosterId}
@@ -61,7 +62,7 @@ export default function InSeasonStandings({ standings }: { standings: StandingsT
         </div>
         <div className="mt-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.12em]" style={broadcastMutedTextStyle}>
           <span className="h-0.5 w-8 bg-[#2563eb]" aria-hidden="true" />
-          Playoff cutoff after 7th
+          Playoff cutoff after seed {PLAYOFF_TEAMS}
         </div>
       </BroadcastPanel>
     </section>

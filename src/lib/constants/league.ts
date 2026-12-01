@@ -14,6 +14,12 @@ export const LEAGUE_IDS = {
 
 export const CURRENT_SEASON = '2026';
 
+// Historical seasons used eight playoff spots; the current format uses seven.
+export function getPlayoffTeamsForSeason(season: string | number = CURRENT_SEASON): number {
+  return ['2023', '2024', '2025'].includes(String(season)) ? 8 : 7;
+}
+
+
 export const RIVALRY_WEEKS = [3, 14] as const;
 
 export function isRivalryWeek(week: number): boolean {

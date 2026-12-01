@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState, useEffect, useCallback } from 'react';
 import { getTeamsData, TeamData, getCurrentStreaksForLeague } from '@/lib/utils/sleeper-api';
-import { CURRENT_SEASON, getLeagueIdForSeason } from '@/lib/constants/league';
+import { CURRENT_SEASON, getLeagueIdForSeason, getPlayoffTeamsForSeason } from '@/lib/constants/league';
 import LoadingState from '@/components/ui/loading-state';
 import ErrorState from '@/components/ui/error-state';
 import SectionHeader from '@/components/ui/SectionHeader';
@@ -26,7 +26,6 @@ type SortDirection = 'asc' | 'desc';
 type LuckData = { luck: number; expectedWins: number; allPlayExpected: number; historicalExpected: number };
 
 const SEASON_OPTIONS = [CURRENT_SEASON, '2025', '2024', '2023'];
-const getPlayoffTeamsForSeason = (season: string) => season === '2026' ? 7 : 8;
 
 const thClass = 'px-4 py-3 text-left text-[10px] font-bold uppercase tracking-[0.18em] sm:px-5';
 
