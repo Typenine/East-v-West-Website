@@ -283,7 +283,7 @@ export async function replacePollQuestions(pollId: string, questions: QuestionIn
 /** Resolve condition indices from the builder into FK ids after all questions exist. */
 export async function applyQuestionConditions(
   created: PollQuestion[],
-  defs: Array<{ conditionQuestionIndex?: number; conditionOptionIndex?: number; conditionValue?: string }>,
+  defs: Array<{ conditionQuestionIndex?: number; conditionOptionIndex?: number; conditionValue?: string | null }>,
 ): Promise<void> {
   try {
     const db = getDb();
