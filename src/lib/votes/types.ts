@@ -263,6 +263,7 @@ export interface PollDetail extends PollListItem {
   myFormResponse: FormAnswer[] | null;
   responseCount: number;
   formResults: FormQuestionResult[] | null;
+  proposalDecisions?: Record<string, 'passed' | 'failed' | 'unmarked'>;
 }
 
 // ── Admin-only shapes (include voter identity) ─────────────────────────────

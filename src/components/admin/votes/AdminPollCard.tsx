@@ -44,30 +44,18 @@ function computeNextAction(entry: AdminPollEntry): NextAction | null {
   const { poll } = entry;
   const isFormOnly = entry.roundCount === 0;
   const openRound = entry.rounds.find((r) => r.status === 'open');
-  const closedNonFinal = entry.rounds.find((r) => r.status === 'closed' && r.roundNumber < entry.roundCount);
-  const closedFinal = entry.rounds.find((r) => r.status === 'closed' && r.roundNumber === entry.roundCount);
-  const nextPending = entry.rounds.find((r) => r.status === 'pending' && r.roundNumber > 1);
+  const closedNonFinal = [...entry.rounds].reverse().find((r) => r.status === 'closed' && r.roundNumber < entry.roundCount);
+  const nextPending = entry.rounds.find((r) => r.status === 'pending' && r.roundNumber === (closedNonFinal?.roundNumber ?? 0)+1);
 
   if (isFormOnly) {
     if (poll.status === 'draft') {
       return { label: 'Publish poll', variant: 'primary', body: { action: 'open_poll' }, hint: 'Makes this visible on the Vote page' };
     }
     if (poll.status === 'open') return { label: 'Close poll', variant: 'ghost', body: { action: 'close_poll_now' }, hint: 'Stops new responses' };
-    if (
-      poll.status === 'closed' &&
-      poll.resultVisibility === 'admin_publish' &&
-      !poll.resultsPublishedAt
-    ) {
-      return {
-        label: 'Publish survey results',
-        variant: 'primary',
-        body: { action: 'publish_survey_results' },
-        hint: 'Members can then see response totals on the Vote page',
-      };
-    }
     return null;
   }
 
+  if (poll.status === 'closed') return null;
   if (poll.status === 'draft') {
     return { label: 'Publish round 1', variant: 'primary', body: { action: 'open_round', roundNumber: 1 }, hint: 'Opens voting and notifies Discord' };
   }
@@ -75,23 +63,12 @@ function computeNextAction(entry: AdminPollEntry): NextAction | null {
     return { label: `Close round ${openRound.roundNumber}`, variant: 'primary', body: { action: 'close_round' }, hint: 'Stop accepting votes for this round' };
   }
   if (closedNonFinal && nextPending) {
-    if (closedNonFinal.resultsPublishedAt == null) {
-      return {
-        label: `Publish round ${closedNonFinal.roundNumber} results`,
-        variant: 'primary',
-        body: { action: 'publish_results', roundId: closedNonFinal.id },
-        hint: 'Then advance to the next round',
-      };
-    }
     return {
       label: `Open round ${nextPending.roundNumber}`,
       variant: 'primary',
       body: { action: 'advance_and_open', roundNumber: nextPending.roundNumber, advanceFrom: closedNonFinal.id },
       hint: 'Advances survivors and opens the next round',
     };
-  }
-  if (closedFinal && closedFinal.resultsPublishedAt == null) {
-    return { label: 'Publish final results', variant: 'primary', body: { action: 'publish_results', roundId: closedFinal.id } };
   }
   return null;
 }
@@ -172,7 +149,7 @@ export default function AdminPollCard({
       await onAction({ action: 'open_round', roundNumber: body.roundNumber });
       return;
     }
-    if (nextAction.label.startsWith('Close round') && !closeConfirm) {
+    if (nextAction.label.startsWith('Close') && !closeConfirm) {
       onCloseConfirm();
       return;
     }
@@ -229,12 +206,12 @@ export default function AdminPollCard({
 
           <div className="flex flex-col gap-2 shrink-0 min-w-[200px]">
             {nextAction ? (
-              closeConfirm && openRound ? (
+              closeConfirm ? (
                 <div className="space-y-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
-                  <p className="text-xs text-[var(--text)]">Close round {openRound.roundNumber}?</p>
+                  <p className="text-xs text-[var(--text)]">{openRound ? 'Close round '+openRound.roundNumber+'?' : 'Close vote?'} Results stay private.</p>
                   <div className="flex gap-2">
                     <Button size="sm" variant="ghost" onClick={onCloseCancel} disabled={busy}>Cancel</Button>
-                    <Button size="sm" onClick={() => { onCloseCancel(); void onAction({ action: 'close_round' }); }} disabled={busy}>Confirm</Button>
+                    <Button size="sm" onClick={() => { onCloseCancel(); void onAction(nextAction.body); }} disabled={busy}>Confirm</Button>
                   </div>
                 </div>
               ) : (
@@ -243,7 +220,7 @@ export default function AdminPollCard({
                 </Button>
               )
             ) : (
-              <p className="text-xs text-[var(--muted)] text-center py-2">No action needed</p>
+              <p className="text-xs text-[var(--muted)] text-center py-2">{poll.status === 'closed' ? 'Closed. Manage which results members can see below.' : 'No action needed'}</p>
             )}
 
             <div className="flex gap-2">
@@ -251,10 +228,11 @@ export default function AdminPollCard({
                 Edit
               </Button>
               <Button size="sm" variant="ghost" onClick={onViewResults} disabled={busy} className="flex-1">
-                Results
+                {poll.status === 'closed' ? 'Manage results' : 'View results'}
               </Button>
             </div>
 
+            {poll.status === 'open' && !isFormOnly && <Button size="sm" variant="ghost" onClick={() => { if (window.confirm('Close the entire vote? No more responses will be accepted. Results stay private.')) void onAction({action:'close_poll_now'}); }} disabled={busy}>Close entire vote</Button>}
             <Link
               href={`/votes/${poll.id}`}
               className="inline-flex items-center justify-center rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-medium text-[var(--muted)] hover:bg-[var(--surface-strong)] hover:text-[var(--text)]"

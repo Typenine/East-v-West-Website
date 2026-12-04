@@ -913,6 +913,8 @@ export default function VoteDetailPage() {
                 <div key={q.id} className="space-y-2">
                   <p className="text-sm font-medium">{q.text}</p>
                   {r ? <FormResultDisplay result={r} /> : null}
+                  {q.linkedSuggestionId && detail.proposalDecisions?.[q.linkedSuggestionId] && <p className="text-sm font-semibold">Official outcome: {detail.proposalDecisions[q.linkedSuggestionId] === 'passed' ? 'Passed' : 'Failed'}</p>}
+                  {q.options.filter(o=>o.linkedSuggestionId && detail.proposalDecisions?.[o.linkedSuggestionId]).map(o=><p key={o.id} className="text-xs">{o.text}: {detail.proposalDecisions?.[o.linkedSuggestionId!] === 'passed' ? 'Passed' : 'Failed'}</p>)}
                 </div>
               );
             })}

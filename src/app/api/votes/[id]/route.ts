@@ -25,7 +25,7 @@ import {
 import { computeRound, buildBallotMap } from '@/lib/votes/compute';
 import { TOTAL_ELIGIBLE } from '@/lib/votes/types';
 import { visibleQuestionIds } from '@/lib/votes/results-visibility';
-import { openLinkedPoll } from '@/server/db/vote-publication';
+import { openLinkedPoll, getSuggestionDecisions } from '@/server/db/vote-publication';
 import type { PollDetail, RoundWithDetails, RoundResult } from '@/lib/votes/types';
 
 export const runtime = 'nodejs';
@@ -118,6 +118,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       myFormResponse: myFormResponse?.answers ?? null,
       responseCount,
       formResults,
+      proposalDecisions: poll.status==='closed' ? await getSuggestionDecisions(id) : {},
     };
 
     return Response.json(detail, { headers: { 'Cache-Control': 'private, no-store' } });

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Button from '@/components/ui/Button';
+import { canReleaseDecision, type ProposalDecision, type ProposalLink } from '@/lib/votes/publication';
 import type {
   Poll,
   PollQuestion,
@@ -18,6 +19,10 @@ type ResultsPayload = {
   questions: PollQuestion[];
   formResults: FormQuestionResult[];
   responseCount: number;
+  publishedQuestionIds: string[];
+  publishedRoundIds: string[];
+  suggestionDecisions: Record<string, ProposalDecision>;
+  proposalLinks: ProposalLink[];
 };
 
 type AdminPollResultsProps = {
@@ -117,6 +122,11 @@ export default function AdminPollResults({ pollId, pollTitle, onClose }: AdminPo
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<'survey' | 'rounds'>('survey');
+  const [questionIds,setQuestionIds]=useState<string[]>([]);
+  const [roundIds,setRoundIds]=useState<string[]>([]);
+  const [decisions,setDecisions]=useState<Record<string,ProposalDecision>>({});
+  const [saving,setSaving]=useState(false);
+  const [saved,setSaved]=useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -124,7 +134,8 @@ export default function AdminPollResults({ pollId, pollTitle, onClose }: AdminPo
     try {
       const res = await fetch(`/api/admin/votes/${pollId}/results`, { cache: 'no-store' });
       if (!res.ok) throw new Error('Failed to load results.');
-      setData(await res.json());
+      const payload: ResultsPayload=await res.json();
+      setData(payload); setQuestionIds(payload.publishedQuestionIds ?? []); setRoundIds(payload.publishedRoundIds ?? []); setDecisions(payload.suggestionDecisions ?? {}); setSaved(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load results.');
     } finally {
@@ -136,6 +147,18 @@ export default function AdminPollResults({ pollId, pollTitle, onClose }: AdminPo
 
   const hasRounds = (data?.rounds.length ?? 0) > 0;
   const hasSurvey = (data?.questions.length ?? 0) > 0;
+  const closed = data?.poll.status === 'closed';
+  const toggle = (ids:string[],id:string,checked:boolean) => checked ? Array.from(new Set([...ids,id])) : ids.filter(x=>x!==id);
+  async function savePublication() {
+    if (!data || !closed || saving) return;
+    setSaving(true); setError(null); setSaved(false);
+    const permitted = new Set(data.proposalLinks.filter(l=>canReleaseDecision(l,questionIds,roundIds)).map(l=>l.suggestionId));
+    try {
+      const res=await fetch(`/api/admin/votes/${pollId}/results`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({questionIds,roundIds,decisions:Object.fromEntries(Object.entries(decisions).filter(([id])=>permitted.has(id)))})});
+      if (!res.ok) { const body=await res.json().catch(()=>({})); throw new Error(body.error ?? 'Could not save selected results.'); }
+      await load(); setSaved(true);
+    } catch(e) { setError(e instanceof Error ? e.message : 'Could not save selected results.'); } finally { setSaving(false); }
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50" onClick={onClose}>
@@ -186,25 +209,25 @@ export default function AdminPollResults({ pollId, pollTitle, onClose }: AdminPo
                 )}
               </div>
               <p className="text-xs text-[var(--muted)]">
-                You always see totals here as commissioner. Anonymous hides <strong>who</strong> answered on the member Vote page; use &quot;When I publish&quot; to hide <strong>counts</strong> until you publish results.
+                You always see results here as commissioner. Closing a vote does not publish results. {closed ? 'Check only the questions or rounds you want members to see, then save. Unchecked results remain private.' : 'Close the vote before publishing selected results.'}
               </p>
               {(tab === 'survey' || !hasRounds) && hasSurvey ? (
-                data.formResults.length === 0 ? (
-                  <p className="text-sm text-[var(--muted)]">No survey responses yet.</p>
-                ) : (
-                  data.questions
-                    .filter((q) => q.questionType !== 'section_break')
-                    .map((q) => {
-                      const r = data.formResults.find((fr) => fr.questionId === q.id);
-                      if (!r) return null;
-                      return (
-                        <div key={q.id} className="rounded-xl border border-[var(--border)] p-4 space-y-2">
-                          <p className="text-sm font-semibold">{q.text}</p>
-                          <FormResultBlock result={r} question={q} pollId={pollId} anonymous={data.poll.anonymous} />
-                        </div>
-                      );
-                    })
-                )
+                <div className="space-y-3">
+                  {closed && <div className="flex flex-wrap gap-3 text-sm">
+                    <button type="button" disabled={saving} onClick={()=>{setQuestionIds(data.questions.filter(q=>q.questionType!=='section_break').map(q=>q.id));setSaved(false)}} className="text-[var(--accent)] underline">Select all questions</button>
+                    <button type="button" disabled={saving} onClick={()=>{setQuestionIds([]);setSaved(false)}} className="text-[var(--accent)] underline">Hide all questions</button>
+                  </div>}
+                  {data.questions.filter(q=>q.questionType!=='section_break').map(q=>{
+                    const r=data.formResults.find(fr=>fr.questionId===q.id);
+                    return <div key={q.id} className="rounded-xl border border-[var(--border)] p-4 space-y-2">
+                      <div className="flex flex-wrap justify-between gap-2"><p className="text-sm font-semibold">{q.text}</p>
+                        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={questionIds.includes(q.id)} disabled={!closed || saving} onChange={e=>{setQuestionIds(prev=>toggle(prev,q.id,e.target.checked));setSaved(false)}} className="accent-[var(--accent)]"/> Publish result</label>
+                      </div>
+                      {q.thresholdType && <p className="text-xs text-[var(--muted)]">Threshold: {q.thresholdType==='admin_defined' ? q.thresholdValue+' votes' : q.thresholdType}</p>}
+                      {r ? <FormResultBlock result={r} question={q} pollId={pollId} anonymous={data.poll.anonymous}/> : <p className="text-xs text-[var(--muted)]">No responses.</p>}
+                    </div>;
+                  })}
+                </div>
               ) : null}
               {(tab === 'rounds' || !hasSurvey) && hasRounds ? (
                 <div className="space-y-4">
@@ -214,6 +237,7 @@ export default function AdminPollResults({ pollId, pollTitle, onClose }: AdminPo
                         Round {round.roundNumber} · {VOTE_TYPE_LABELS[round.voteType] ?? round.voteType}
                       </p>
                       <p className="text-xs text-[var(--muted)]">{round.votes.length} vote{round.votes.length !== 1 ? 's' : ''}</p>
+                      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={roundIds.includes(round.id)} disabled={!closed || round.status!=='closed' || saving} onChange={e=>{setRoundIds(prev=>toggle(prev,round.id,e.target.checked));setSaved(false)}} className="accent-[var(--accent)]"/> Publish round result</label>
                       {round.result ? (
                         <pre className="text-xs bg-[var(--surface-strong)] rounded p-2 overflow-x-auto">{JSON.stringify(round.result, null, 2)}</pre>
                       ) : (
@@ -223,15 +247,28 @@ export default function AdminPollResults({ pollId, pollTitle, onClose }: AdminPo
                   ))}
                 </div>
               ) : null}
+              {data.proposalLinks.length > 0 && <section className="space-y-3 rounded-xl border border-[var(--border)] p-4">
+                <div><h3 className="font-semibold text-sm">Official proposal outcomes</h3><p className="text-xs text-[var(--muted)]">Mark each linked proposal independently. Only outcomes associated with selected results are published to Suggestions. Nothing is inferred from the vote totals.</p></div>
+                {data.proposalLinks.map(link => {
+                  const permitted=canReleaseDecision(link,questionIds,roundIds);
+                  return <div key={link.suggestionId} className="space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2"><a href={'/suggestions/'+link.suggestionId} className="text-sm text-[var(--accent)] underline">{link.label}</a>
+                      <select aria-label={'Outcome for '+link.label} className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-sm" value={permitted ? decisions[link.suggestionId] ?? 'unmarked' : 'unmarked'} disabled={!closed || !permitted || saving} onChange={e=>{setDecisions(prev=>({...prev,[link.suggestionId]:e.target.value as ProposalDecision}));setSaved(false)}}>
+                        <option value="unmarked">Unmarked</option><option value="passed">Passed</option><option value="failed">Failed</option>
+                      </select>
+                    </div>
+                    {!permitted && <p className="text-xs text-[var(--muted)]">Select its associated result to publish an outcome.</p>}
+                  </div>;
+                })}
+              </section>}
             </>
           ) : null}
         </div>
 
-        <div className="px-5 py-3 border-t border-[var(--border)] flex justify-between gap-2">
-          <a href={`/api/admin/votes/${pollId}/export`} download className="text-sm text-[var(--accent)] hover:underline">
-            Export CSV
-          </a>
-          <Button type="button" variant="ghost" onClick={onClose}>Close</Button>
+        <div className="px-5 py-3 border-t border-[var(--border)] space-y-2">
+          {saved && <p role="status" className="text-sm text-green-500">Publication settings saved.</p>}
+          {closed && <p className="text-xs text-[var(--muted)]">{questionIds.length} question(s) and {roundIds.length} round(s) selected for publication. Unchecking previously published results hides them going forward.</p>}
+          <div className="flex flex-wrap justify-between gap-2"><a href={`/api/admin/votes/${pollId}/export`} download className="text-sm text-[var(--accent)] hover:underline">Export CSV</a><div className="flex flex-wrap gap-2"><Button type="button" variant="ghost" onClick={onClose}>Close</Button>{closed && <Button type="button" disabled={saving || loading} onClick={()=>void savePublication()}>{saving ? 'Saving…' : 'Save selected results'}</Button>}</div></div>
         </div>
       </div>
     </div>

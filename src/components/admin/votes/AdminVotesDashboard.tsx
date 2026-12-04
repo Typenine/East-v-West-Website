@@ -122,6 +122,7 @@ export default function AdminVotesDashboard() {
         }));
       } else {
         await fetchPolls();
+        loadSuggestions();
       }
     } catch {
       setActionErrors((prev) => ({ ...prev, [pollId]: 'Network error — try again.' }));
@@ -139,6 +140,7 @@ export default function AdminVotesDashboard() {
       } else {
         setDeleteConfirm(null);
         await fetchPolls();
+        loadSuggestions();
       }
     } catch {
       setActionErrors((prev) => ({ ...prev, [pollId]: 'Network error — try again.' }));
