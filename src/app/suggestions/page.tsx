@@ -20,6 +20,7 @@ import SuggestionItemCard from '@/components/suggestions/SuggestionItemCard';
 import { SuggestionStatusBadge } from '@/components/suggestions/SuggestionStatusBadge';
 import { categoryAccent } from '@/lib/suggestions/category-accents';
 import { rulesHtmlSections } from '@/data/rules';
+import { buildRuleItemsBySection, ruleReferenceTitle } from '@/lib/suggestions/rule-references';
 
 const ENDORSEMENT_THRESHOLD = 3;
 
@@ -85,52 +86,8 @@ export default function SuggestionsPage() {
   const [endorseBusy, setEndorseBusy] = useState<string | null>(null);
   const EFFECTIVE_OPTS = ['Immediately', 'Next season', 'After draft', 'Two seasons from now', 'Other'];
 
-  // Build section options and precomputed item options from the rulebook HTML
-  type RuleItem = { code: string; title: string; label: string };
-  const ruleSections = useMemo(() => rulesHtmlSections.map((s) => ({ id: s.id, title: s.title, html: s.html })), []);
-  const ruleSectionOptions = useMemo(() => ruleSections.map((s) => {
-    const m = s.title.match(/^(\d+)\.\s*(.*)$/);
-    return { id: s.id, num: m ? m[1] : s.title, label: s.title } as { id: string; num: string; label: string };
-  }), [ruleSections]);
-  const itemsBySection: Record<string, RuleItem[]> = useMemo(() => {
-    const map: Record<string, RuleItem[]> = {};
-    for (const s of ruleSections) {
-      const html = s.html;
-      const list: RuleItem[] = [];
-      const seen = new Set<string>();
-      const headingByCode: Record<string, string> = {};
-      // Strong headings like 2.3 - Bench:
-      const strongRe = /<strong>\s*([0-9]+(?:\.[0-9]+)+)\s*[–-]?\s*([^:<]+?)(?::|<\/strong>)/gi;
-      let m: RegExpExecArray | null;
-      while ((m = strongRe.exec(html)) !== null) {
-        const code = m[1].trim();
-        const title = m[2].trim();
-        const label = `${code} ${title}`;
-        if (!seen.has(label)) { list.push({ code, title, label }); seen.add(label); }
-        // store parent heading for sub-items
-        headingByCode[code] = title;
-      }
-      // List items like 2.5(a) Taxi ...
-      const liRe = /<li>\s*([0-9]+(?:\.[0-9]+)+)\s*\(([a-z0-9]+)\)\s*([^<]+)<\/li>/gi;
-      while ((m = liRe.exec(html)) !== null) {
-        const base = m[1].trim();
-        const sub = m[2].trim();
-        const tail = m[3].trim().replace(/\s+/g, ' ');
-        const code = `${base}(${sub})`;
-        const titleBase = (headingByCode[base] || tail.replace(/^[–-]\s*/, ''));
-        // summarize tail: drop parentheticals and shorten
-        let summary = tail.replace(/\([^)]*\)/g, '').trim().replace(/\s+/g, ' ');
-        if (!summary) summary = titleBase;
-        const MAX_SUMMARY = 60;
-        if (summary.length > MAX_SUMMARY) summary = summary.slice(0, MAX_SUMMARY - 1) + '…';
-        const title = `${titleBase} - ${summary}`;
-        const label = `${code} ${title}`;
-        if (!seen.has(label)) { list.push({ code, title, label }); seen.add(label); }
-      }
-      map[s.id] = list;
-    }
-    return map;
-  }, [ruleSections]);
+  const ruleSectionOptions = useMemo(() => rulesHtmlSections.map(s => ({ id: s.id, label: s.title })), []);
+  const itemsBySection = useMemo(() => buildRuleItemsBySection(), []);
 
   async function load() {
     try {
@@ -246,11 +203,12 @@ export default function SuggestionsPage() {
           setError('Select a Rule Section.');
           return;
         }
-        if (!r.refTitle) {
-          setError('Select a Rule Item.');
+        const referenceTitle = ruleReferenceTitle(r.sectionId, r.refTitle);
+        if (!referenceTitle) {
+          setError('Select a valid Rule Section or Rule Item.');
           return;
         }
-        payload.push({ category: 'Rules', endorse: Boolean(d.endorse), rules: { title: ruleTitle, proposal, issue, fix, conclusion, reference: { title: (r.refTitle || '').trim(), code: '' }, effective: (r.effective || '').trim() } });
+        payload.push({ category: 'Rules', endorse: Boolean(d.endorse), rules: { title: ruleTitle, proposal, issue, fix, conclusion, reference: { title: referenceTitle, code: '' }, effective: (r.effective || '').trim() } });
       } else {
         const text = (d.content || '').trim();
         const itemTitle = (d.title || '').trim();
@@ -419,18 +377,18 @@ export default function SuggestionsPage() {
                               className={darkSelectClass}
                               onChange={(e) => setDrafts((prev) => prev.map((it, i) => i === idx ? ({
                                 ...it,
-                                rules: { ...(it.rules || { title: '', proposal: '', issue: '', fix: '', conclusion: '', sectionId: '', refTitle: '', refCode: '', effective: '' }), sectionId: e.target.value, refTitle: '' }
+                                rules: { ...(it.rules || { title: '', proposal: '', issue: '', fix: '', conclusion: '', sectionId: '', refTitle: '', refCode: '', effective: '' }), sectionId: e.target.value, refTitle: '', refCode: '' }
                               }) : it))}
                               required
                             >
-                              <option value="">Select a section (1–13)</option>
+                              <option value="">Select a rule section</option>
                               {ruleSectionOptions.map((opt) => (
                                 <option key={opt.id} value={opt.id}>{opt.label}</option>
                               ))}
                             </Select>
                           </div>
                           <div>
-                            <span className={`${broadcastLabelClass} block`} style={broadcastFaintTextStyle}>Rule Item</span>
+                            <span className={`${broadcastLabelClass} block`} style={broadcastFaintTextStyle}>Rule Item (optional)</span>
                             <Select
                               value={d.rules?.refTitle || ''}
                               className={`${darkSelectClass} font-mono text-sm`}
@@ -438,13 +396,12 @@ export default function SuggestionsPage() {
                                 ...it,
                                 rules: { ...(it.rules || { title: '', proposal: '', issue: '', fix: '', conclusion: '', sectionId: '', refTitle: '', refCode: '', effective: '' }), refTitle: e.target.value }
                               }) : it))}
-                              required
                               disabled={!d.rules?.sectionId}
                             >
-                              <option value="">{d.rules?.sectionId ? 'Select rule item' : 'Select a section first'}</option>
+                              <option value="">{d.rules?.sectionId ? 'Entire section (no specific item)' : 'Select a section first'}</option>
                               {(d.rules?.sectionId ? itemsBySection[d.rules.sectionId] || [] : []).map((it) => (
                                 <option key={it.label} value={it.label}>
-                                  {it.code} — {it.title}
+                                  {it.code ? it.code + ' — ' : ''}{it.title}
                                 </option>
                               ))}
                             </Select>
