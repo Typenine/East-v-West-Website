@@ -47,6 +47,7 @@ export default function SuggestionDetailPage() {
   const params = useParams();
   const id = typeof params?.id === 'string' ? params.id : '';
   const [suggestion, setSuggestion] = useState<Suggestion | null>(null);
+  const [linkedPolls, setLinkedPolls] = useState<{ id: string; title: string; status: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [auth, setAuth] = useState(false);
@@ -82,6 +83,8 @@ export default function SuggestionDetailPage() {
     }
 
     load();
+    setLinkedPolls([]);
+    fetch('/api/votes', { cache: 'no-store' }).then(async r => r.ok ? r.json() : []).then((items: { poll: { id: string; title: string; status: string; linkedSuggestionIds?: string[] } }[]) => { if (Array.isArray(items)) setLinkedPolls(items.map(i => i.poll).filter(p => p.status !== 'draft' && p.linkedSuggestionIds?.includes(id))); }).catch(() => {});
 
     fetch('/api/auth/me', { cache: 'no-store' })
       .then((r) => r.json())
@@ -167,6 +170,7 @@ export default function SuggestionDetailPage() {
         </Link>
       </div>
 
+      {linkedPolls.length > 0 && <div className="mb-4 space-y-2 rounded-xl border border-[var(--border)] p-4"><p className="font-semibold">Linked league votes</p>{linkedPolls.map(p => <Link key={p.id} href={'/votes/' + p.id} className="block text-sm text-[var(--accent)] hover:underline">{p.title} · {p.status === 'open' ? 'Active vote' : 'Closed vote / results'}</Link>)}</div>}
       <BroadcastPanel
         title="Proposal"
         accent={accent}

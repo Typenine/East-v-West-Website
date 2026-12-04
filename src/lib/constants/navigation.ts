@@ -43,6 +43,7 @@ export const USER_NAV_CONFIG: UserNavItem[] = [
       { id: 'league.rules', label: 'Rules', href: '/rules' },
       { id: 'league.rivalries', label: 'Rivalries', href: '/rivalries' },
       { id: 'league.votes', label: 'Votes', href: '/votes' },
+      { id: 'league.voting-history', label: 'Voting History', href: '/votes?tab=history' },
     ],
   },
   {

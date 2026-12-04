@@ -343,7 +343,7 @@ export default function SuggestionsPage() {
 
   return (
     <div className="container mx-auto px-4 py-8">
-      <SectionHeader title="League Suggestions" />
+      <SectionHeader title="League Suggestions" actions={<Link href="/votes?tab=upcoming" className="text-sm text-[var(--accent)] underline">View upcoming ballot and votes</Link>} />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         <div className="lg:col-span-1">
