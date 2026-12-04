@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import SectionHeader from '@/components/ui/SectionHeader';
 import Select from '@/components/ui/Select';
@@ -20,7 +20,8 @@ import SuggestionItemCard from '@/components/suggestions/SuggestionItemCard';
 import { SuggestionStatusBadge } from '@/components/suggestions/SuggestionStatusBadge';
 import { categoryAccent } from '@/lib/suggestions/category-accents';
 import { rulesHtmlSections } from '@/data/rules';
-import { buildRuleItemsBySection, ruleReferenceTitle } from '@/lib/suggestions/rule-references';
+import { buildRuleItemsBySection } from '@/lib/suggestions/rule-references';
+import { validateSuggestionSubmission, SUGGESTION_CATEGORIES, EFFECTIVE_OPTIONS, MAX_SUGGESTIONS, MAX_TITLE, MAX_CONTENT } from '@/lib/suggestions/submission';
 
 const ENDORSEMENT_THRESHOLD = 3;
 
@@ -44,7 +45,7 @@ type Suggestion = {
 
 type Tallies = Record<string, { up: number; down: number }>;
 
-const CATEGORIES = ['Rules', 'Website', 'Discord', 'Location', 'Other'];
+const CATEGORIES = SUGGESTION_CATEGORIES;
 
 type SortOption = 'newest' | 'oldest' | 'closest_to_ballot';
 type StatusOption = 'all' | 'active' | 'vote_passed' | 'vote_failed' | 'needs_clarification' | 'voted_on' | 'other';
@@ -66,7 +67,7 @@ export default function SuggestionsPage() {
     content: string;
     title?: string;
     endorse?: boolean;
-    rules?: { title: string; proposal: string; issue: string; fix: string; conclusion: string; sectionId?: string; refTitle?: string; refCode?: string; effective?: string } | null;
+    rules?: { title: string; proposal: string; issue: string; fix: string; conclusion: string; sectionId?: string; refTitle?: string; refCode?: string; effective?: string; effectiveOther?: string } | null;
   };
   const [drafts, setDrafts] = useState<Draft[]>([
     { category: '', content: '', title: '', rules: null },
@@ -84,7 +85,10 @@ export default function SuggestionsPage() {
   const [adminVotes, setAdminVotes] = useState<Record<string, { up: string[]; down: string[] }>>({});
   const [myVotes, setMyVotes] = useState<Record<string, 1 | -1>>({});
   const [endorseBusy, setEndorseBusy] = useState<string | null>(null);
-  const EFFECTIVE_OPTS = ['Immediately', 'Next season', 'After draft', 'Two seasons from now', 'Other'];
+  const EFFECTIVE_OPTS = EFFECTIVE_OPTIONS;
+  const [success,setSuccess] = useState<string|null>(null);
+  const submittingRef = useRef(false);
+  const submissionKey = useRef<{ signature:string; id:string } | null>(null);
 
   const ruleSectionOptions = useMemo(() => rulesHtmlSections.map(s => ({ id: s.id, label: s.title })), []);
   const itemsBySection = useMemo(() => buildRuleItemsBySection(), []);
@@ -172,83 +176,28 @@ export default function SuggestionsPage() {
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    // Build items payload from drafts; validate each
-    const payload: Array<{ content?: string; category?: string; endorse?: boolean; rules?: { title: string; proposal: string; issue: string; fix: string; conclusion: string; reference?: { title?: string; code?: string }; effective?: string } }> = [];
-    for (const d of drafts) {
-      const cat = (d.category || '').trim();
-      if (!cat) {
-        setError('Category is required for each suggestion.');
-        return;
-      }
-      if (cat.toLowerCase() === 'rules') {
-        if (!auth) {
-          setError('You must be logged in to submit Rules suggestions.');
-          return;
-        }
-        const r = d.rules || { title: '', proposal: '', issue: '', fix: '', conclusion: '', sectionId: '', refTitle: '', refCode: '', effective: '' };
-        const ruleTitle = (r.title || '').trim();
-        if (!ruleTitle) {
-          setError('Title is required for Rules suggestions.');
-          return;
-        }
-        const proposal = (r.proposal || '').trim();
-        const issue = (r.issue || '').trim();
-        const fix = (r.fix || '').trim();
-        const conclusion = (r.conclusion || '').trim();
-        if (!proposal || !issue || !fix || !conclusion) {
-          setError('Rules items require proposal, issue, fix, and conclusion.');
-          return;
-        }
-        if (!r.sectionId) {
-          setError('Select a Rule Section.');
-          return;
-        }
-        const referenceTitle = ruleReferenceTitle(r.sectionId, r.refTitle);
-        if (!referenceTitle) {
-          setError('Select a valid Rule Section or Rule Item.');
-          return;
-        }
-        payload.push({ category: 'Rules', endorse: Boolean(d.endorse), rules: { title: ruleTitle, proposal, issue, fix, conclusion, reference: { title: referenceTitle, code: '' }, effective: (r.effective || '').trim() } });
-      } else {
-        const text = (d.content || '').trim();
-        const itemTitle = (d.title || '').trim();
-        // Title is required for all suggestions
-        if (!itemTitle) {
-          setError('Title is required for each suggestion.');
-          return;
-        }
-        if (text.length < 3) {
-          setError('Each suggestion must be at least 3 characters.');
-          return;
-        }
-        if (text.length > 5000) {
-          setError('Suggestion too long (max 5000 chars).');
-          return;
-        }
-        payload.push({ category: cat || undefined, content: text, title: itemTitle, endorse: Boolean(d.endorse) } as typeof payload[number]);
-      }
-    }
+    if (submittingRef.current) return;
+    setSuccess(null);
+    const payload = drafts.map(d=>({
+      category:d.category,title:d.title,content:d.content,endorse:d.category!=='Rules' && Boolean(d.endorse),
+      rules:d.category==='Rules' && d.rules ? {...d.rules,itemLabel:d.rules.refTitle} : undefined,
+    }));
+    const valid=validateSuggestionSubmission({items:payload},auth?myTeam:null);
+    if (!valid.ok) {setError(valid.error);return;}
+    const signature=JSON.stringify({team:myTeam,items:payload});
+    if (submissionKey.current?.signature!==signature) submissionKey.current={signature,id:crypto.randomUUID()};
+    submittingRef.current=true;
+    setSubmitting(true);setError(null);
     try {
-      setSubmitting(true);
-      setError(null);
-      const res = await fetch('/api/suggestions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ items: payload }),
-      });
-      if (!res.ok) {
-        const j = await res.json().catch(() => ({}));
-        throw new Error(j?.error || 'Failed to submit');
-      }
-      setDrafts([{ category: '', content: '', rules: null }]);
+      const res=await fetch('/api/suggestions',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({items:payload,requestId:submissionKey.current.id})});
+      const result=await res.json().catch(()=>null);
+      if (!res.ok || !result?.ok || !Array.isArray(result.items) || result.items.length!==payload.length) throw new Error(result?.error || 'Submission could not be confirmed. Retry without changing the draft.');
+      setDrafts([{category:'',content:'',title:'',rules:null}]);
+      submissionKey.current=null;
+      setSuccess(result.items.length===1?'Suggestion submitted successfully.':result.items.length+' suggestions submitted successfully.');
       await load();
-    } catch (e: unknown) {
-      const message = e instanceof Error ? e.message : 'Failed to submit suggestion';
-      setError(message);
-    } finally {
-      setSubmitting(false);
-    }
+    } catch(e) {setError(e instanceof Error?e.message:'Submission could not be confirmed. Your draft is intact.');}
+    finally {submittingRef.current=false;setSubmitting(false);}
   }
 
   async function handleEndorse(suggestionId: string, endorse: boolean) {
@@ -307,6 +256,8 @@ export default function SuggestionsPage() {
         <div className="lg:col-span-1">
           <BroadcastPanel title="Submit" accent={categoryAccent('Other')} bodyClassName="!px-4 !py-4 sm:!px-5">
               <form onSubmit={onSubmit} className="space-y-4">
+                {success && <p role="status" className="text-sm text-green-400">{success}</p>}
+                <fieldset disabled={submitting} className="space-y-4 min-w-0">
                 {drafts.map((d, idx) => {
                   const isRules = (d.category || '').toLowerCase() === 'rules';
                   return (
@@ -334,7 +285,7 @@ export default function SuggestionsPage() {
                           className={darkSelectClass}
                           onChange={(e) => {
                             const v = e.target.value;
-                            setDrafts((prev) => prev.map((it, i) => i === idx ? ({ ...it, category: v, rules: v.toLowerCase() === 'rules' ? { title: '', proposal: '', issue: '', fix: '', conclusion: '', sectionId: '', refTitle: '', refCode: '', effective: '' } : null }) : it));
+                            setDrafts((prev) => prev.map((it, i) => i === idx ? ({ ...it, category: v, rules: v.toLowerCase() === 'rules' ? (it.rules ?? { title: '', proposal: '', issue: '', fix: '', conclusion: '', sectionId: '', refTitle: '', refCode: '', effective: '' }) : it.rules }) : it));
                           }}
                         >
                           <option value="">Select a category</option>
@@ -343,17 +294,17 @@ export default function SuggestionsPage() {
                           ))}
                         </Select>
                       </div>
-                      {auth && (
+                      {auth && !isRules && d.category && (
                         <label className="flex items-center gap-2 text-sm mb-2" style={broadcastMutedTextStyle}>
                           <input type="checkbox" checked={Boolean(d.endorse)} onChange={(e) => setDrafts((prev) => prev.map((it, i) => i === idx ? ({ ...it, endorse: e.target.checked }) : it))} className="rounded accent-white" />
-                          <span>Endorse this suggestion as {myTeam ? myTeam : 'my team'}</span>
+                          <span>List {myTeam || 'my team'} as sponsor (does not count as an endorsement)</span>
                         </label>
                       )}
                       {isRules ? (
                         <div className="grid grid-cols-1 gap-3">
                           {!auth && (
                             <div className="p-2 rounded border border-[var(--warning)] bg-[var(--warning)]/10 text-sm text-[var(--warning)]">
-                              You must be logged in to submit Rules suggestions.
+                              You must be logged in to submit Rules suggestions. Sign in before submitting.
                             </div>
                           )}
                           <div>
@@ -366,6 +317,7 @@ export default function SuggestionsPage() {
                                 ...it,
                                 rules: { ...(it.rules || { title: '', proposal: '', issue: '', fix: '', conclusion: '', sectionId: '', refTitle: '', refCode: '', effective: '' }), title: e.target.value }
                               }) : it))}
+                              maxLength={MAX_TITLE}
                               placeholder="e.g., Expand Taxi Squad"
                               required
                             />
@@ -420,6 +372,11 @@ export default function SuggestionsPage() {
                               ))}
                             </Select>
                           </div>
+                          {d.rules?.effective==='Other' && <div>
+                            <label className={broadcastLabelClass} style={broadcastFaintTextStyle}>Specify effective date or event
+                              <input className={darkFieldClass} style={darkFieldStyle} value={d.rules.effectiveOther || ''} required maxLength={250} onChange={e=>setDrafts(prev=>prev.map((it,i)=>i===idx&&it.rules?{...it,rules:{...it.rules,effectiveOther:e.target.value}}:it))} placeholder="e.g., After the 2027 draft"/>
+                            </label>
+                          </div>}
                           <div>
                             <span className={`${broadcastLabelClass} block`} style={broadcastFaintTextStyle}>Proposal</span>
                             <Textarea rows={3} className={darkTextareaClass} value={d.rules?.proposal || ''} onChange={(e) => setDrafts((prev) => prev.map((it, i) => i === idx ? ({ ...it, rules: { ...(it.rules || { title: '', proposal: '', issue: '', fix: '', conclusion: '', sectionId: '', refTitle: '', refCode: '', effective: '' }), proposal: e.target.value } }) : it))} required />
@@ -446,6 +403,7 @@ export default function SuggestionsPage() {
                               style={darkFieldStyle}
                               value={d.title || ''}
                               onChange={(e) => setDrafts((prev) => prev.map((it, i) => i === idx ? ({ ...it, title: e.target.value }) : it))}
+                              maxLength={MAX_TITLE}
                               placeholder="e.g., Add Flex Spot to Roster"
                               required
                             />
@@ -458,7 +416,8 @@ export default function SuggestionsPage() {
                               value={d.content}
                               onChange={(e) => setDrafts((prev) => prev.map((it, i) => i === idx ? ({ ...it, content: e.target.value }) : it))}
                               minLength={3}
-                              maxLength={5000}
+                              maxLength={MAX_CONTENT}
+                              required
                               placeholder="Describe your suggestion in detail..."
                             />
                           </div>
@@ -469,14 +428,15 @@ export default function SuggestionsPage() {
                 })}
 
                 <div className="flex items-center gap-2">
-                  <Button type="button" className="border border-[var(--border)]" variant="primary" onClick={() => setDrafts((prev) => [...prev, { category: '', content: '', rules: null }])}>Add another suggestion</Button>
+                  <Button type="button" className="border border-[var(--border)]" variant="primary" disabled={drafts.length>=MAX_SUGGESTIONS} onClick={() => setDrafts((prev) => [...prev, { category: '', content: '', rules: null }])}>Add another suggestion</Button>
                 </div>
 
-                {error && <p className="text-sm text-[var(--danger)]">{error}</p>}
+                {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
 
-                <BroadcastSubmitButton accent={categoryAccent('Other')} disabled={submitting}>
+                <BroadcastSubmitButton accent={categoryAccent('Other')} disabled={submitting || (!auth && drafts.some(d=>d.category==='Rules'))}>
                   {submitting ? 'Submitting…' : drafts.length > 1 ? 'Submit Suggestions' : 'Submit Suggestion'}
                 </BroadcastSubmitButton>
+                </fieldset>
               </form>
           </BroadcastPanel>
         </div>

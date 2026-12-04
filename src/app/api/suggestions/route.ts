@@ -1,25 +1,22 @@
 import { promises as fs } from 'fs';
-import { NextRequest } from 'next/server';
+import { NextRequest, after } from 'next/server';
+import { randomUUID } from 'node:crypto';
+import { validateSuggestionSubmission } from '@/lib/suggestions/submission';
+import { saveSuggestionSubmission } from '@/lib/server/suggestion-submissions';
+import { deliverSuggestionAnnouncement } from '@/lib/server/suggestion-submission-notifications';
 import { isAdminCookieValue } from '@/lib/auth/admin';
 import path from 'path';
 import { sendEmail } from '@/lib/utils/email';
 import { getKV } from '@/lib/server/kv';
-import { normalizeSiteUrl, postToDiscordWebhook } from '@/lib/utils/discord';
 import {
   listSuggestions as dbListSuggestions,
-  createSuggestion as dbCreateSuggestion,
-  setSuggestionSponsor,
   getSuggestionSponsorsMap,
-  setSuggestionProposer,
   getSuggestionProposersMap,
   getSuggestionVagueMap,
-  addSuggestionEndorsement,
   getSuggestionEndorsementsMap,
   getSuggestionVoteTagsMap,
-  setSuggestionGroup,
   getSuggestionGroupsMap,
   getSuggestionTitlesMap,
-  setSuggestionTitle,
   getSuggestionBallotAddedAtMap,
   getSuggestionArchiveMap,
 } from '@/server/db/queries';
@@ -51,84 +48,7 @@ export type Suggestion = {
   archivedAt?: string | null;
 };
 
-const DATA_PATH = path.join(process.cwd(), 'data', 'suggestions.json');
 const NOTIFY_EMAIL = process.env.SUGGESTIONS_NOTIFY_EMAIL || '';
-const DISCORD_WEBHOOK_URL = process.env.DISCORD_SUGGESTIONS_WEBHOOK_URL;
-const SITE_URL = process.env.SITE_URL;
-const DISCORD_DETAILS_MAX = 900;
-
-const postedToDiscord = new Set<string>();
-
-function truncateDiscordText(text: string, max = DISCORD_DETAILS_MAX): string {
-  const clean = text.trim();
-  if (clean.length <= max) return clean;
-  return `${clean.slice(0, max - 1).trimEnd()}…`;
-}
-
-async function postToDiscord(suggestion: Suggestion, teamName?: string): Promise<void> {
-  if (!DISCORD_WEBHOOK_URL) return;
-  if (postedToDiscord.has(suggestion.id)) return;
-
-  const base = normalizeSiteUrl(
-    process.env.NEXT_PUBLIC_SITE_URL || SITE_URL || process.env.VERCEL_URL,
-  );
-  const link = `${base}/suggestions/${encodeURIComponent(suggestion.id)}`;
-  const embedTitle = truncateDiscordText(
-    suggestion.title ? `📋 ${suggestion.title}` : '📋 New Suggestion',
-    250,
-  );
-
-  const meta: string[] = [];
-  if (suggestion.category) meta.push(`**Category:** ${suggestion.category}`);
-  if (teamName) meta.push(`**Proposed by:** ${teamName}`);
-
-  const details = truncateDiscordText(suggestion.content) || 'No details provided.';
-  const embed = {
-    title: embedTitle,
-    description: meta.length > 0 ? meta.join('\n') : undefined,
-    url: link,
-    color: 0x3b82f6,
-    fields: [
-      {
-        name: '📝 Details',
-        value: details,
-        inline: false,
-      },
-      {
-        name: '🔗 View suggestion',
-        value: `[Open the full suggestion on East v. West](${link})`,
-        inline: false,
-      },
-    ],
-    timestamp: suggestion.createdAt,
-    footer: { text: 'East v. West · Suggestions' },
-  };
-
-  const result = await postToDiscordWebhook(DISCORD_WEBHOOK_URL, { embeds: [embed] });
-  if (result.success) {
-    postedToDiscord.add(suggestion.id);
-  } else {
-    console.warn('[suggestions] Discord webhook failed', result.error);
-  }
-}
-
-async function readSuggestions(): Promise<Suggestion[]> {
-  try {
-    const raw = await fs.readFile(DATA_PATH, 'utf8');
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) return parsed as Suggestion[];
-    return [];
-  } catch (e: unknown) {
-    const err = e as NodeJS.ErrnoException;
-    if (err && err.code === 'ENOENT') return [];
-    throw err;
-  }
-}
-
-async function writeSuggestions(items: Suggestion[]) {
-  await fs.mkdir(path.dirname(DATA_PATH), { recursive: true });
-  await fs.writeFile(DATA_PATH, JSON.stringify(items, null, 2), 'utf8');
-}
 
 async function readSuggestionsLocalAll(): Promise<Suggestion[]> {
   const out: Record<string, Suggestion> = {};
@@ -295,266 +215,43 @@ export async function GET(request: NextRequest) {
   return Response.json([]);
 }
 
+export const maxDuration = 120;
 export async function POST(request: Request) {
   try {
-    const body = await request.json().catch(() => ({}));
-    const content = typeof body.content === 'string' ? body.content.trim() : '';
-    const category = typeof body.category === 'string' ? body.category.trim() : undefined;
-    const endorse = body && typeof body.endorse === 'boolean' ? Boolean(body.endorse) : false;
-    type NewItemBody = { content?: string; category?: string; title?: string; rules?: { title?: string; proposal?: string; issue?: string; fix?: string; conclusion?: string } };
-    const itemsBodyRaw: NewItemBody[] | null = Array.isArray(body.items) ? (body.items as NewItemBody[]) : null;
-
-    if (itemsBodyRaw && itemsBodyRaw.length > 0) {
-      type NewItem = { content?: string; category?: string; title?: string; endorse?: boolean; rules?: { title?: string; proposal?: string; issue?: string; fix?: string; conclusion?: string; reference?: { title?: string; code?: string }; effective?: string } };
-      const itemsParsed: Array<{ content: string; category?: string; title?: string; endorse?: boolean }> = [];
-      const itemsRulesMeta: Array<{ ruleLine?: string; effectiveLine?: string; title?: string }> = [];
-
-      const hasRulesItem = (itemsBodyRaw as NewItem[]).some((r) => (r.category || '').toLowerCase() === 'rules');
-      let rulesIdentTeam: string | undefined;
-      if (hasRulesItem) {
-        try {
-          const ident = await requireTeamUser();
-          if (ident && ident.team) rulesIdentTeam = ident.team;
-        } catch {}
-        if (!rulesIdentTeam) {
-          return Response.json({ error: 'You must be logged in to submit Rules suggestions.' }, { status: 401 });
-        }
-      }
-
-      for (const raw of itemsBodyRaw as NewItem[]) {
-        const cat = typeof raw.category === 'string' ? raw.category.trim() : '';
-        if (!cat) {
-          return Response.json({ error: 'Category is required for each suggestion.' }, { status: 400 });
-        }
-        if (cat && cat.toLowerCase() === 'rules' && raw.rules) {
-          const ruleTitle = String(raw.rules.title || '').trim();
-          if (!ruleTitle) {
-            return Response.json({ error: 'Title is required for Rules suggestions.' }, { status: 400 });
-          }
-          const proposal = String(raw.rules.proposal || '').trim();
-          const issue = String(raw.rules.issue || '').trim();
-          const fix = String(raw.rules.fix || '').trim();
-          const conclusion = String(raw.rules.conclusion || '').trim();
-          if (!proposal || !issue || !fix || !conclusion) {
-            return Response.json({ error: 'Rules items require proposal, issue, fix, and conclusion.' }, { status: 400 });
-          }
-          const refTitle = String(raw.rules.reference?.title || '').trim();
-          const refCode = String(raw.rules.reference?.code || '').trim();
-          const effRaw = String(raw.rules.effective || '').trim();
-          const eff = effRaw ? effRaw : '';
-          const ruleLine = (refTitle || refCode) ? `Rule: ${refTitle}${refCode ? ` ${refCode}` : ''}` : undefined;
-          const effectiveLine = eff ? `Effective: ${eff}` : undefined;
-          const header = [ruleLine, effectiveLine].filter(Boolean).join('\n');
-          const bodyLines = `Proposal: ${proposal}\nIssue: ${issue}\nHow it fixes: ${fix}\nConclusion: ${conclusion}`;
-          const assembled = header ? `${header}\n${bodyLines}` : bodyLines;
-          itemsParsed.push({ content: assembled, category: 'Rules', title: ruleTitle, endorse: Boolean(raw.endorse) });
-          itemsRulesMeta.push({ ruleLine, effectiveLine, title: ruleTitle });
-        } else {
-          const text = String(raw.content || '').trim();
-          const itemTitle = String(raw.title || '').trim();
-          if (!itemTitle) return Response.json({ error: 'Title is required for each suggestion.' }, { status: 400 });
-          if (!text || text.length < 3) return Response.json({ error: 'Each item must be at least 3 characters.' }, { status: 400 });
-          if (text.length > 5000) return Response.json({ error: 'Item too long (max 5000 chars).' }, { status: 400 });
-          itemsParsed.push({ content: text, category: cat || undefined, title: itemTitle, endorse: Boolean(raw.endorse) });
-          itemsRulesMeta.push({ title: itemTitle });
-        }
-      }
-      if (itemsParsed.length === 0) return Response.json({ error: 'No valid items' }, { status: 400 });
-
-      try {
-        const ip = (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown';
-        const kv = await getKV();
-        if (kv) {
-          const key = `rl:suggestions:${ip}`;
-          const n = await kv.incr(key);
-          if (kv.expire && n === 1) await kv.expire(key, 60);
-          if (n > 10) return Response.json({ error: 'Too many requests' }, { status: 429 });
-        }
-      } catch {}
-
-      let identTeam: string | undefined;
-      if ((itemsParsed || []).some((i) => i.endorse)) {
-        try {
-          const ident = await requireTeamUser();
-          if (ident && ident.team) identTeam = ident.team;
-        } catch {}
-      }
-
-      const groupId = `g-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      const created: Suggestion[] = [];
-      for (let i = 0; i < itemsParsed.length; i++) {
-        const ipt = itemsParsed[i];
-        const s: Suggestion = {
-          id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-          title: ipt.title,
-          content: ipt.content,
-          category: ipt.category,
-          createdAt: new Date().toISOString(),
-        };
-        try {
-          const row = await dbCreateSuggestion({ userId: null, text: s.content, category: s.category || null });
-          if (row && row.id) {
-            s.id = String(row.id);
-            s.createdAt = new Date(row.createdAt).toISOString();
-          }
-        } catch {}
-        try { if (s.id && (ipt.title || '').trim()) { await setSuggestionTitle(s.id, ipt.title!.trim()); } } catch {}
-        try {
-          if (s.id && (ipt.category || '').toLowerCase() === 'rules' && rulesIdentTeam) {
-            await setSuggestionProposer(s.id, rulesIdentTeam);
-            s.proposerTeam = rulesIdentTeam;
-          }
-        } catch {}
-        const isRulesItem = (ipt.category || '').toLowerCase() === 'rules';
-        const endorseThis = Boolean(itemsParsed[i]?.endorse) && Boolean(identTeam) && !isRulesItem;
-        try { if (endorseThis && s.id) await setSuggestionSponsor(s.id, identTeam!); } catch {}
-        try { if (endorseThis && s.id) await setSuggestionProposer(s.id, identTeam!); } catch {}
-        try { if (endorseThis && s.id) await addSuggestionEndorsement(s.id, identTeam!); } catch {}
-        try { if (s.id) await setSuggestionGroup(s.id, groupId, i + 1); s.groupId = groupId; s.groupPos = i + 1; } catch {}
-        created.push(s);
-      }
-
-      try {
-        const arr = await readSuggestions();
-        for (const s of created) arr.push(s);
-        await writeSuggestions(arr);
-      } catch {}
-      try {
-        if (identTeam) {
-          const kv = await getKV();
-          if (kv) {
-            const key = 'suggestions:sponsors';
-            const raw = (await kv.get(key)) as string | null;
-            const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
-            for (let i = 0; i < created.length; i++) {
-              const s = created[i];
-              if (itemsParsed[i]?.endorse) map[s.id] = identTeam;
-            }
-            await kv.set(key, JSON.stringify(map));
-          }
-        }
-      } catch {}
-
-      if (NOTIFY_EMAIL) {
-        try {
-          const lines = created.map((s, idx) => `#${idx + 1}${s.category ? ` [${s.category}]` : ''}: ${s.content.slice(0, 240)}${s.content.length > 240 ? '…' : ''}`).join('\n\n');
-          await sendEmail({
-            to: NOTIFY_EMAIL,
-            subject: `New suggestions (${created.length})`,
-            text: `A new suggestion group was submitted at ${created[0]?.createdAt}. Items: ${created.length}.\n\n${lines}`,
-            html: `<p>A new suggestion group was submitted at <strong>${created[0]?.createdAt}</strong>. Items: <strong>${created.length}</strong>.</p>`
-              + created.map((s, idx) => `<p><strong>#${idx + 1}${s.category ? ` [${s.category}]` : ''}</strong></p><pre style="white-space:pre-wrap;word-wrap:break-word;font-family:ui-monospace,Menlo,Monaco,Consolas,monospace">${s.content.replace(/</g,'&lt;')}</pre>`).join('')
-          });
-        } catch (e) {
-          console.warn('[suggestions] notify email failed', e);
-        }
-      }
-
-      for (const s of created) {
-        postToDiscord(s, s.proposerTeam || identTeam || rulesIdentTeam).catch(() => {});
-      }
-
-      return Response.json({ ok: true, groupId, items: created }, { status: 201 });
-    }
-
-    if (!category || !category.trim()) {
-      return Response.json({ error: 'Category is required.' }, { status: 400 });
-    }
-    if (!content || content.length < 3) {
-      return Response.json({ error: 'Content must be at least 3 characters.' }, { status: 400 });
-    }
-    if (content.length > 5000) {
-      return Response.json({ error: 'Content too long (max 5000 chars).' }, { status: 400 });
-    }
-
+    const body = await request.json().catch(()=>null);
+    const ident = await requireTeamUser();
+    const validation = validateSuggestionSubmission(body,ident?.team ?? null);
+    if (!validation.ok) return Response.json({error:validation.error},{status:validation.status});
+    const provided=body?.requestId;
+    if (provided!==undefined && (typeof provided!=='string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(provided))) return Response.json({error:'Invalid submission ID.'},{status:400});
+    const requestId=provided ?? randomUUID();
     try {
-      const ip = (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown';
-      const kv = await getKV();
+      const ip=(request.headers.get('x-forwarded-for')||'').split(',')[0].trim()||'unknown';
+      const kv=await getKV();
       if (kv) {
-        const key = `rl:suggestions:${ip}`;
-        const n = await kv.incr(key);
-        if (kv.expire && n === 1) await kv.expire(key, 60);
-        if (n > 10) return Response.json({ error: 'Too many requests' }, { status: 429 });
+        const key='rl:suggestions:'+ip;
+        const n=await kv.incr(key);
+        if (kv.expire && n===1) await kv.expire(key,60);
+        if (n>10) return Response.json({error:'Too many requests. Wait a minute and retry.'},{status:429});
       }
     } catch {}
-
-    const now = new Date().toISOString();
-    const item: Suggestion = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      content,
-      category: category && category.length > 0 ? category : undefined,
-      createdAt: now,
-    };
-    let sponsorTeam: string | undefined;
-    let proposerTeam: string | undefined;
-    if (endorse) {
-      try {
-        const ident = await requireTeamUser();
-        if (ident && ident.team) {
-          sponsorTeam = ident.team;
-          proposerTeam = ident.team;
-        }
-      } catch {}
-    }
-    try {
-      const row = await dbCreateSuggestion({ userId: null, text: item.content, category: item.category || null });
-      if (row && row.id) {
-        item.id = String(row.id);
-        item.createdAt = new Date(row.createdAt).toISOString();
+    const result=await saveSuggestionSubmission(requestId,ident?.team ?? null,validation.items);
+    if ('conflict' in result) return Response.json({error:'This submission ID was already used with different details. Review your draft and try again.'},{status:409});
+    // The database transaction is committed before any external notification runs.
+    // after() keeps the function alive; the existing daily cron recovers pending sends.
+    after(async()=>{
+      for(let i=0;i<result.items.length;i+=3) {
+        await Promise.allSettled(result.items.slice(i,i+3).map(s=>deliverSuggestionAnnouncement(s.id)));
       }
-    } catch {}
-
-    try {
-      const items = await readSuggestions();
-      if (sponsorTeam) item.sponsorTeam = sponsorTeam;
-      if (proposerTeam) item.proposerTeam = proposerTeam;
-      items.push(item);
-      await writeSuggestions(items);
-    } catch {}
-    try {
-      if (sponsorTeam && item.id) await setSuggestionSponsor(item.id, sponsorTeam);
-    } catch {}
-    try {
-      if (proposerTeam && item.id) await setSuggestionProposer(item.id, proposerTeam);
-    } catch {}
-    try {
-      if (sponsorTeam && item.id) await addSuggestionEndorsement(item.id, sponsorTeam);
-    } catch {}
-    try {
-      if (sponsorTeam) {
-        const kv = await getKV();
-        if (kv) {
-          const key = 'suggestions:sponsors';
-          const raw = (await kv.get(key)) as string | null;
-          const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
-          map[item.id] = sponsorTeam;
-          await kv.set(key, JSON.stringify(map));
-        }
+      if (NOTIFY_EMAIL && !result.replayed) {
+        try {
+          await sendEmail({to:NOTIFY_EMAIL,subject:'New suggestions ('+result.items.length+')',text:result.items.map(s=>s.title+' ['+s.category+']\n'+s.content).join('\n\n')});
+        } catch { console.warn('[suggestions] notify email failed'); }
       }
-    } catch {}
-
-    if (NOTIFY_EMAIL) {
-      try {
-        await sendEmail({
-          to: NOTIFY_EMAIL,
-          subject: `New suggestion${item.category ? ` (${item.category})` : ''}`,
-          text: `A new suggestion was submitted at ${item.createdAt}.\n\nCategory: ${item.category || 'N/A'}\n\n${item.content}`,
-          html: `<p>A new suggestion was submitted at <strong>${item.createdAt}</strong>.</p><p><strong>Category:</strong> ${item.category || 'N/A'}</p><pre style="white-space:pre-wrap;word-wrap:break-word;font-family:ui-monospace,Menlo,Monaco,Consolas,monospace">${item.content.replace(/</g,'&lt;')}</pre>`
-        });
-      } catch (e) {
-        console.warn('[suggestions] notify email failed', e);
-      }
-    }
-
-    postToDiscord(item, proposerTeam || sponsorTeam).catch(() => {});
-
-    return Response.json(item, { status: 201 });
-  } catch (e: unknown) {
-    const err = e as NodeJS.ErrnoException;
-    console.error('POST /api/suggestions failed', err);
-    const msg = err && (err.code === 'EROFS' || err.code === 'EACCES')
-      ? 'Persistent storage not configured for filesystem. Submission saved in database.'
-      : 'Failed to save suggestion';
-    return Response.json({ error: msg }, { status: 500 });
+    });
+    return Response.json({ok:true,groupId:result.items[0].groupId,items:result.items},{status:result.replayed?200:201});
+  } catch {
+    console.error('[suggestions] Submission could not be confirmed');
+    return Response.json({error:'Submission could not be confirmed. Your draft is intact; retry the same submission.'},{status:503});
   }
 }
