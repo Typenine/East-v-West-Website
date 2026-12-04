@@ -207,6 +207,82 @@
           "notes": "Interest survey, not evidence of a mandatory branding rule."
         }
       ]
+    },
+    {
+      "id": "power-ranking-awards-2025-02-09",
+      "title": "Power Ranking Awards",
+      "createdDate": "2025-02-09",
+      "questions": [
+        {
+          "number": 1,
+          "title": "Best power ranking of the year",
+          "question": "What was the best power ranking of the year?",
+          "options": [
+            {
+              "label": "Ginger – Best TV Shows",
+              "votes": 0
+            },
+            {
+              "label": "Ginger – Cents",
+              "votes": 1
+            },
+            {
+              "label": "Matt S - Most funny looking Gingers",
+              "votes": 0
+            },
+            {
+              "label": "Michael B – Top Sports Podcasts",
+              "votes": 0
+            },
+            {
+              "label": "Mike M – Top 5 Best Naps",
+              "votes": 1
+            },
+            {
+              "label": "Matt S – Fantasy League Current Team Names Rankings",
+              "votes": 0
+            },
+            {
+              "label": "Mike M – Top 5 Late Box Donut Selections",
+              "votes": 0
+            },
+            {
+              "label": "Mike M – Sparkling Juices with Gin",
+              "votes": 0
+            },
+            {
+              "label": "Noah – Tailgate/Having People Over to Watch Football Food",
+              "votes": 3
+            },
+            {
+              "label": "Matt S - hardest thing to do with your left hand or non dominant hand",
+              "votes": 3
+            },
+            {
+              "label": "Matt M – M&M Flavors",
+              "votes": 1
+            },
+            {
+              "label": "Mike M – Top 5 Fast casual neighborhood bar and grill",
+              "votes": 1
+            },
+            {
+              "label": "Mike M – Number 1 album for being on a deserted island",
+              "votes": 0
+            }
+          ],
+          "responseCount": 10,
+          "outcome": {
+            "type": "tie",
+            "leadingOptions": [
+              "Noah – Tailgate/Having People Over to Watch Football Food",
+              "Matt S - hardest thing to do with your left hand or non dominant hand"
+            ],
+            "confirmed": false
+          },
+          "notes": "Two entries tied for the most votes. No tiebreaker or final award winner shown. Respondent email addresses excluded."
+        }
+      ]
     }
   ]
 }
