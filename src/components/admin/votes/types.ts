@@ -20,13 +20,7 @@ export {
   questionNeedsOptions,
 };
 
-export type Suggestion = {
-  id: string;
-  title?: string;
-  content: string;
-  endorsers?: string[];
-  voteTag?: string;
-};
+export type Suggestion = import('@/lib/votes/ballot-queue').BallotSuggestion;
 
 export type RoundDef = {
   voteType: string;
@@ -58,6 +52,7 @@ export type BuilderState = {
   useFormalRounds: boolean;
   rounds: RoundDef[];
   round1Options: string[];
+  round1SuggestionIds?: Record<number, string>;
 };
 
 export function defaultRound(voteType = 'select_one'): RoundDef {

@@ -15,7 +15,7 @@ function optionsForSubmit(q: QuestionDef) {
     const hasOther = opts.some((o) => o.text.trim().toLowerCase() === 'other');
     if (!hasOther) opts = [...opts, { text: OTHER_OPTION_LABEL }];
   }
-  return opts.map((o, oi) => ({ text: o.text.trim(), displayOrder: oi }));
+  return opts.map((o, oi) => ({ text: o.text.trim(), displayOrder: oi, linkedSuggestionId: q.questionType === 'yes_no' ? undefined : o.linkedSuggestionId }));
 }
 
 function columnsForGrid(q: QuestionDef) {
@@ -58,8 +58,8 @@ export function buildSubmitBody(state: BuilderState, includeRounds = true) {
     eligibilityType: state.eligibilityType,
     deadline: state.deadline || undefined,
     anonymous: state.anonymous,
-    resultVisibility: state.resultVisibility,
-    linkedSuggestionIds: state.linkedSuggestionIds.length ? state.linkedSuggestionIds : undefined,
+    resultVisibility: 'admin_publish',
+    linkedSuggestionIds: Array.from(new Set([...state.linkedSuggestionIds, ...validQuestions.flatMap(q => [q.questionType === 'yes_no' ? q.linkedSuggestionId : undefined, ...(!questionNeedsGrid(q.questionType) && q.questionType !== 'yes_no' && questionNeedsOptions(q.questionType) ? q.options.map(o => o.linkedSuggestionId) : [])]), ...(hasRounds ? Object.values(state.round1SuggestionIds ?? {}) : [])].filter((id): id is string => Boolean(id)))),
     confirmationMessage: state.confirmationMessage.trim() || undefined,
     responseLimit: state.responseLimit ? parseInt(state.responseLimit, 10) : undefined,
     rounds: hasRounds
@@ -73,13 +73,16 @@ export function buildSubmitBody(state: BuilderState, includeRounds = true) {
       : [],
     round1Options:
       hasRounds && state.rounds[0]?.voteType !== 'yes_no'
-        ? state.round1Options.filter((o) => o.trim()).map((o) => ({ text: o.trim() }))
+        ? state.round1Options.map((o, index) => ({ text: o.trim(), linkedSuggestionId: state.round1SuggestionIds?.[index] || undefined })).filter(o => o.text)
         : undefined,
     questions: hasQuestions
       ? validQuestions.map((q, i) => ({
           questionType: q.questionType,
           text: q.text.trim() || `Section ${i + 1}`,
           description: q.description.trim() || undefined,
+          linkedSuggestionId: q.questionType === 'yes_no' ? q.linkedSuggestionId : undefined,
+          thresholdType: q.thresholdType || undefined,
+          thresholdValue: q.thresholdType === 'admin_defined' ? Number(q.thresholdValue) : undefined,
           required: q.required,
           shuffleOptions: q.shuffleOptions,
           displayOrder: i,
@@ -142,7 +145,10 @@ export function pollToBuilderState(poll: Poll, questions: PollQuestion[]): Build
             : q.maxLength != null
               ? String(q.maxLength)
               : '',
-        options: q.options.map((o) => ({ text: o.text })),
+        linkedSuggestionId: q.linkedSuggestionId ?? undefined,
+        thresholdType: q.thresholdType ?? undefined,
+        thresholdValue: q.thresholdValue == null ? undefined : String(q.thresholdValue),
+        options: q.options.map((o) => ({ text: o.text, linkedSuggestionId: o.linkedSuggestionId ?? undefined })),
         gridRows: q.gridRows.map((r) => ({ text: r.text })),
         conditionQuestionIndex,
         conditionOptionIndex,
@@ -165,6 +171,7 @@ export function validateBuilderState(state: BuilderState): string | null {
   for (const q of validQuestions) {
     if (q.questionType === 'section_break') continue;
     if (!q.text.trim()) return 'Every question needs text (section headers can be empty).';
+    if (q.thresholdType === 'admin_defined' && (!Number.isInteger(Number(q.thresholdValue)) || Number(q.thresholdValue) < 1)) return 'Enter a positive whole-number threshold.';
     if (questionNeedsOptions(q.questionType) && !questionNeedsGrid(q.questionType)) {
       const opts = q.options.filter((o) => o.text.trim());
       if (opts.length < 2) return `"${q.text || 'A question'}" needs at least two choices.`;

@@ -190,7 +190,8 @@ function QuestionEditor({
   index,
   total,
   priorQuestions,
-  onUpdate,
+  suggestions,
+  onUpdate: onUpdate,
   onMove,
   onRemove,
   onDuplicate,
@@ -199,6 +200,7 @@ function QuestionEditor({
   index: number;
   total: number;
   priorQuestions: QuestionDef[];
+  suggestions: Suggestion[];
   onUpdate: (patch: Partial<QuestionDef>) => void;
   onMove: (dir: -1 | 1) => void;
   onRemove: () => void;
@@ -248,6 +250,10 @@ function QuestionEditor({
           </div>
         )}
 
+        {!isSection && (q.questionType === 'yes_no' || (showOptions && !isGrid)) && <div className="grid gap-2 sm:grid-cols-2">
+          {q.questionType === 'yes_no' && <div><Label>Link proposal</Label><Select value={q.linkedSuggestionId ?? ''} onChange={e => onUpdate({ linkedSuggestionId: e.target.value || undefined })}><option value="">None</option>{suggestions.map(s => <option key={s.id} value={s.id}>{s.title || s.content.slice(0,80)}</option>)}</Select></div>}
+          <div><Label>Decision threshold</Label><Select value={q.thresholdType ?? ''} onChange={e => onUpdate({ thresholdType: e.target.value || undefined })}><option value="">Not specified / advisory</option><option value="majority">Majority</option><option value="supermajority">Supermajority</option><option value="plurality">Plurality</option><option value="admin_defined">Custom number of votes</option></Select>{q.thresholdType === 'admin_defined' && <Input type="number" min={1} value={q.thresholdValue ?? ''} onChange={e => onUpdate({ thresholdValue: e.target.value })}/>}</div>
+        </div>}
         {q.questionType === 'rating' && (
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
@@ -333,11 +339,12 @@ function QuestionEditor({
                   disabled={lockOptions}
                   onChange={(e) =>
                     onUpdate({
-                      options: q.options.map((o, k) => (k === oi ? { text: e.target.value } : o)),
+                      options: q.options.map((o, k) => (k === oi ? { ...o, text: e.target.value } : o)),
                     })
                   }
                   placeholder={q.questionType === 'yes_no' ? undefined : `Choice ${oi + 1}`}
                 />
+                {!lockOptions && suggestions.length > 0 && <Select aria-label={'Link proposal to choice ' + (oi + 1)} value={opt.linkedSuggestionId ?? ''} onChange={e => onUpdate({ options: q.options.map((o,k) => k === oi ? { ...o, linkedSuggestionId: e.target.value || undefined } : o) })} className="max-w-[45%]"><option value="">No proposal</option>{suggestions.map(s => <option key={s.id} value={s.id}>{s.title || s.content.slice(0,80)}</option>)}</Select>}
                 {!lockOptions && q.options.length > 2 && (
                   <button
                     type="button"
@@ -719,6 +726,7 @@ export default function CreatePollWizard({
                   index={qi}
                   total={state.questions.length}
                   priorQuestions={state.questions.slice(0, qi)}
+                  suggestions={suggestions}
                   onUpdate={(p) =>
                     patch({
                       questions: state.questions.map((qd, j) => (j === qi ? { ...qd, ...p } : qd)),
@@ -797,6 +805,7 @@ export default function CreatePollWizard({
                       }}
                       placeholder={`Option ${i + 1}`}
                     />
+                    <Select aria-label={'Link proposal to round option ' + (i + 1)} value={state.round1SuggestionIds?.[i] ?? ''} onChange={e => patch({ round1SuggestionIds: { ...state.round1SuggestionIds, [i]: e.target.value } })}><option value="">No proposal</option>{suggestions.map(s => <option key={s.id} value={s.id}>{s.title || s.content.slice(0,80)}</option>)}</Select>
                   </div>
                 ))}
                 <button
@@ -826,11 +835,7 @@ export default function CreatePollWizard({
         </div>
         <div>
           <Label>When to show results</Label>
-          <Select value={state.resultVisibility} onChange={(e) => patch({ resultVisibility: e.target.value })}>
-            <option value="admin_publish">When I publish (recommended)</option>
-            <option value="all_voted">After everyone responds</option>
-            <option value="immediate">Live as responses come in</option>
-          </Select>
+          <p className="text-sm text-[var(--muted)]">Results stay private until you publish selected questions or rounds from Results. Closing voting does not publish anything.</p>
         </div>
         <label className="flex items-start gap-2 text-sm cursor-pointer">
           <input type="checkbox" checked={state.anonymous} onChange={(e) => patch({ anonymous: e.target.checked })} className="accent-[var(--accent)] mt-0.5" />
@@ -846,7 +851,8 @@ export default function CreatePollWizard({
           <Textarea value={state.confirmationMessage} onChange={(e) => patch({ confirmationMessage: e.target.value })} rows={2} placeholder="Shown after submit" />
         </div>
         <div>
-          <Label>Link suggestions</Label>
+          <Label>Link suggestions to this ballot</Label>
+          <p className="text-xs text-[var(--muted)]">For individual decisions, assign proposals to their questions or choices above. A ballot-level link alone does not determine passage.</p>
           {suggestionsLoading ? (
             <p className="text-sm text-[var(--muted)]">Loading…</p>
           ) : suggestions.length === 0 ? (

@@ -1,6 +1,6 @@
 import type { QuestionType } from '@/lib/votes/types';
 
-export type QuestionOptionDef = { text: string };
+export type QuestionOptionDef = { text: string; linkedSuggestionId?: string };
 
 export type QuestionDef = {
   questionType: string;
@@ -19,6 +19,9 @@ export type QuestionDef = {
   conditionOptionIndex: string;
   conditionValue: string;
   allowOther: boolean;
+  linkedSuggestionId?: string;
+  thresholdType?: string;
+  thresholdValue?: string;
 };
 
 export function newQuestion(type = 'yes_no'): QuestionDef {
@@ -90,8 +93,9 @@ export function questionNeedsChoicesLocked(type: string): boolean {
 export function duplicateQuestion(q: QuestionDef): QuestionDef {
   return {
     ...q,
+    linkedSuggestionId: undefined,
     text: q.text ? `${q.text} (copy)` : q.text,
-    options: q.options.map((o) => ({ ...o })),
+    options: q.options.map((o) => ({ text: o.text })),
     gridRows: q.gridRows.map((r) => ({ ...r })),
     conditionQuestionIndex: '',
     conditionOptionIndex: '',

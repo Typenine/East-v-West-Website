@@ -8,6 +8,9 @@ import CreatePollWizard from '@/components/admin/votes/CreatePollWizard';
 import AdminPollCard from '@/components/admin/votes/AdminPollCard';
 import AdminPollResults from '@/components/admin/votes/AdminPollResults';
 import HistoricalVoteArchive from '@/components/votes/HistoricalVoteArchive';
+import UpcomingBallot from '@/components/votes/UpcomingBallot';
+import { upcomingBallot, proposalTitle } from '@/lib/votes/ballot-queue';
+import { initialBuilderState, newQuestion } from '@/components/admin/votes/types';
 import type { AdminPollEntry, BuilderState, Suggestion } from '@/components/admin/votes/types';
 
 function PollListSection({
@@ -44,6 +47,8 @@ export default function AdminVotesDashboard() {
   const [closeConfirm, setCloseConfirm] = useState<string | null>(null);
 
   const [showBuilder, setShowBuilder] = useState(false);
+  const [builderSeed, setBuilderSeed] = useState<BuilderState | undefined>();
+  const [suggestionError, setSuggestionError] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [editPollId, setEditPollId] = useState<string | null>(null);
   const [editState, setEditState] = useState<BuilderState | null>(null);
@@ -77,17 +82,18 @@ export default function AdminVotesDashboard() {
     void fetchPolls();
   }, [fetchPolls]);
 
-  useEffect(() => {
-    if (!showBuilder) return;
-    setSuggestionsLoading(true);
-    fetch('/api/suggestions')
-      .then((r) => r.json())
-      .then((data: Suggestion[]) =>
-        setSuggestions(data.filter((s) => (s.endorsers?.length ?? 0) >= 3 && s.voteTag !== 'vote_passed' && s.voteTag !== 'vote_failed')),
-      )
-      .catch(() => setSuggestions([]))
-      .finally(() => setSuggestionsLoading(false));
-  }, [showBuilder]);
+  const loadSuggestions = useCallback(() => {
+    setSuggestionsLoading(true); setSuggestionError(null);
+    fetch('/api/suggestions', { cache: 'no-store' }).then(async r => { if (!r.ok) throw new Error('Suggestions unavailable'); const data = await r.json(); if (!Array.isArray(data)) throw new Error('Invalid suggestions'); setSuggestions(data); }).catch(() => setSuggestionError('Could not load ballot queue.')).finally(() => setSuggestionsLoading(false));
+  }, []);
+  useEffect(() => { loadSuggestions(); }, [loadSuggestions]);
+  const queue = upcomingBallot(suggestions, polls.map(e => e.poll), true);
+  function startFromSuggestions(selected: Suggestion[]) {
+    setBuilderSeed({ ...initialBuilderState(), title: selected.length === 1 ? proposalTitle(selected[0]) : 'League ballot',
+      linkedSuggestionIds: [], questions: selected.map(s => ({ ...newQuestion('yes_no'), text: proposalTitle(s), description: s.content, linkedSuggestionId: s.id, thresholdType: 'majority' })) });
+    setShowBuilder(true);
+  }
+  function startBlank() { setBuilderSeed(undefined); setShowBuilder(true); }
 
   useEffect(() => {
     if (showBuilder && builderRef.current) {
@@ -218,7 +224,7 @@ export default function AdminVotesDashboard() {
       <SectionHeader
         title="Admin · Votes"
         subtitle="Create drafts privately, then publish when members should see polls on the Vote page"
-        actions={!showBuilder ? <Button onClick={() => setShowBuilder(true)}>+ New poll</Button> : null}
+        actions={!showBuilder ? <Button onClick={startBlank}>+ New poll</Button> : null}
       />
 
       {!loading && !error && <div className="mb-6 rounded-xl border border-[var(--border)] p-4">
@@ -228,16 +234,21 @@ export default function AdminVotesDashboard() {
         {showHistory && <HistoricalVoteArchive admin />}
       </div>}
 
+      {!loading && !error && !showBuilder && <div className="mb-6"><UpcomingBallot suggestions={queue} loading={suggestionsLoading} error={suggestionError} onCreate={startFromSuggestions}/></div>}
+
       {showBuilder ? (
         <div ref={builderRef} className="mb-8">
           <Card>
             <CardContent className="p-5 sm:p-6">
               <CreatePollWizard
-                suggestions={suggestions}
+                suggestions={queue}
                 suggestionsLoading={suggestionsLoading}
-                onCancel={() => setShowBuilder(false)}
+                initialState={builderSeed}
+                onCancel={() => { setShowBuilder(false); setBuilderSeed(undefined); }}
                 onCreated={(result) => {
                   setShowBuilder(false);
+                  setBuilderSeed(undefined);
+                  loadSuggestions();
                   setSuccessMessage(
                     result?.published
                       ? 'Poll published — members can see and respond on the Vote page.'
@@ -278,7 +289,7 @@ export default function AdminVotesDashboard() {
         <AdminPollResults
           pollId={resultsPollId}
           pollTitle={resultsPollTitle}
-          onClose={() => setResultsPollId(null)}
+          onClose={() => { setResultsPollId(null); void fetchPolls(); loadSuggestions(); }}
         />
       ) : null}
 
@@ -293,7 +304,7 @@ export default function AdminVotesDashboard() {
         <div className="rounded-xl border border-dashed border-[var(--border)] px-6 py-16 text-center space-y-3">
           <p className="text-base font-semibold text-[var(--text)]">No polls yet</p>
           <p className="text-sm text-[var(--muted)]">Save a draft to build privately, or publish when you are ready for members to vote.</p>
-          <Button onClick={() => setShowBuilder(true)}>Create a poll</Button>
+          <Button onClick={startBlank}>Create a poll</Button>
         </div>
       ) : (
         <div className="space-y-8">
