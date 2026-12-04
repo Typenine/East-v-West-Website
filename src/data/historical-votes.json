@@ -1,0 +1,737 @@
+{
+  "schemaVersion": 2,
+  "source": "Google Forms response-summary screenshots supplied by league administrator",
+  "dateMeaning": "Form creation date; opening and closing dates are unknown unless separately documented.",
+  "forms": [
+    {
+      "id": "football-league-voting-survey-2024-01-26",
+      "title": "Football League Voting Survey",
+      "createdDate": "2024-01-26",
+      "questions": [
+        {
+          "number": 1,
+          "title": "League calendar",
+          "question": "League Calendar Vote: (League year starts on Super Bowl Sunday. League year ends after week 18)",
+          "options": [
+            {
+              "label": "Yes",
+              "votes": 11
+            },
+            {
+              "label": "No",
+              "votes": 2
+            }
+          ],
+          "responseCount": 13,
+          "id": "football-league-voting-survey-2024-01-26-q1",
+          "selectionMode": "single"
+        },
+        {
+          "number": 2,
+          "title": "Trading resumption",
+          "question": "Trading may resume on Super Bowl Sunday.",
+          "options": [
+            {
+              "label": "Yes",
+              "votes": 12
+            },
+            {
+              "label": "No",
+              "votes": 1
+            }
+          ],
+          "responseCount": 13,
+          "id": "football-league-voting-survey-2024-01-26-q2",
+          "selectionMode": "single"
+        },
+        {
+          "number": 3,
+          "title": "2024 draft date",
+          "question": "Saturday, June 15th, 2024 will be the date of the draft",
+          "options": [
+            {
+              "label": "Yes",
+              "votes": 12
+            },
+            {
+              "label": "No",
+              "votes": 1
+            }
+          ],
+          "responseCount": 13,
+          "id": "football-league-voting-survey-2024-01-26-q3",
+          "selectionMode": "single"
+        },
+        {
+          "number": 4,
+          "title": "League dues",
+          "question": "Keep league dues at $120",
+          "options": [
+            {
+              "label": "Yes",
+              "votes": 12
+            },
+            {
+              "label": "No",
+              "votes": 1
+            }
+          ],
+          "responseCount": 13,
+          "id": "football-league-voting-survey-2024-01-26-q4",
+          "selectionMode": "single"
+        },
+        {
+          "number": 5,
+          "title": "League payment schedule",
+          "question": "League Payment is set to be due at the following: (Half at start of the League Year (Super Bowl), other half on June 1st))",
+          "options": [
+            {
+              "label": "Yes",
+              "votes": 12
+            },
+            {
+              "label": "No",
+              "votes": 1
+            }
+          ],
+          "responseCount": 13,
+          "id": "football-league-voting-survey-2024-01-26-q5",
+          "selectionMode": "single"
+        },
+        {
+          "number": 6,
+          "title": "Allocation of additional league funds",
+          "question": "**Assuming the League votes to finalize keeping the league dues at $120** 2. What should the extra $180 fund in league prizes?",
+          "options": [
+            {
+              "label": "Use the money to help fund the annual boy’s weekend.",
+              "votes": 2
+            },
+            {
+              "label": "Use the money to add to the weekly bonus, 2nd, and 3rd place.",
+              "votes": 5
+            },
+            {
+              "label": "Both, if possible.",
+              "votes": 6
+            }
+          ],
+          "responseCount": 13,
+          "id": "football-league-voting-survey-2024-01-26-q6",
+          "selectionMode": "single"
+        },
+        {
+          "number": 7,
+          "title": "Roster compliance deadline",
+          "question": "Should this date be moved from the Hall of Fame Game to the start of the regular season?",
+          "options": [
+            {
+              "label": "Yes",
+              "votes": 11
+            },
+            {
+              "label": "No",
+              "votes": 2
+            }
+          ],
+          "responseCount": 13,
+          "notes": "Rule clarification: The league rulebook currently states the following: “Teams must be compliant by the Hall of Fame Game each year.” Meaning that rosters will not need to be complaint until this point of the season (This includes IR, taxi squad, etc.)",
+          "id": "football-league-voting-survey-2024-01-26-q7",
+          "selectionMode": "single"
+        }
+      ]
+    },
+    {
+      "id": "football-draft-trip-2024-04-16",
+      "title": "Football Draft Trip",
+      "createdDate": "2024-04-16",
+      "questions": [
+        {
+          "number": 1,
+          "title": "Trophy engraving preference",
+          "question": "If there is not enough room on the trophy for both the team and owner name, which of the team name or team owner(s) name be on the trophy?",
+          "options": [
+            {
+              "label": "Team Name",
+              "votes": 2
+            },
+            {
+              "label": "Owner(s) Name",
+              "votes": 8
+            }
+          ],
+          "responseCount": 10,
+          "id": "football-draft-trip-2024-04-16-q1",
+          "selectionMode": "single"
+        },
+        {
+          "number": 2,
+          "title": "Formal team branding",
+          "question": "Would you be interested in formalizing a team name and logo/colors for your team?",
+          "options": [
+            {
+              "label": "Yes",
+              "votes": 8
+            },
+            {
+              "label": "No",
+              "votes": 2
+            }
+          ],
+          "responseCount": 10,
+          "id": "football-draft-trip-2024-04-16-q2",
+          "selectionMode": "single"
+        }
+      ]
+    },
+    {
+      "id": "power-ranking-awards-2025-02-09",
+      "title": "Power Ranking Awards",
+      "createdDate": "2025-02-09",
+      "questions": [
+        {
+          "number": 1,
+          "title": "Best power ranking of the year",
+          "question": "What was the best power ranking of the year?",
+          "options": [
+            {
+              "label": "Ginger – Best TV Shows",
+              "votes": 0
+            },
+            {
+              "label": "Ginger – Cents",
+              "votes": 1
+            },
+            {
+              "label": "Matt S - Most funny looking Gingers",
+              "votes": 0
+            },
+            {
+              "label": "Michael B – Top Sports Podcasts",
+              "votes": 0
+            },
+            {
+              "label": "Mike M – Top 5 Best Naps",
+              "votes": 1
+            },
+            {
+              "label": "Matt S – Fantasy League Current Team Names Rankings",
+              "votes": 0
+            },
+            {
+              "label": "Mike M – Top 5 Late Box Donut Selections",
+              "votes": 0
+            },
+            {
+              "label": "Mike M – Sparkling Juices with Gin",
+              "votes": 0
+            },
+            {
+              "label": "Noah – Tailgate/Having People Over to Watch Football Food",
+              "votes": 3
+            },
+            {
+              "label": "Matt S - hardest thing to do with your left hand or non dominant hand",
+              "votes": 3
+            },
+            {
+              "label": "Matt M – M&M Flavors",
+              "votes": 1
+            },
+            {
+              "label": "Mike M – Top 5 Fast casual neighborhood bar and grill",
+              "votes": 1
+            },
+            {
+              "label": "Mike M – Number 1 album for being on a deserted island",
+              "votes": 0
+            }
+          ],
+          "responseCount": 10,
+          "id": "power-ranking-awards-2025-02-09-q1",
+          "selectionMode": "single"
+        }
+      ]
+    },
+    {
+      "id": "league-meeting-2025-11-30",
+      "title": "League Meeting 11/30/25",
+      "createdDate": "2025-11-27",
+      "meetingDate": "2025-11-30",
+      "questions": [
+        {
+          "number": 1,
+          "title": "Champions dinner",
+          "question": "Champions Dinner Proposal",
+          "options": [
+            {
+              "label": "The dinner menu for draft day is selected by the previous champion",
+              "votes": 2
+            },
+            {
+              "label": "The dinner menu for Friday is picked by the previous champion",
+              "votes": 7
+            },
+            {
+              "label": "No Champions Dinner",
+              "votes": 3
+            }
+          ],
+          "responseCount": 12,
+          "id": "league-meeting-2025-11-30-q1",
+          "selectionMode": "single"
+        },
+        {
+          "number": 2,
+          "title": "Replace taxi squad with bench spots",
+          "question": "Ban the taxi squad and replace it with three bench spots",
+          "options": [
+            {
+              "label": "Get rid of the taxi squad",
+              "votes": 2
+            },
+            {
+              "label": "Keep the taxi squad",
+              "votes": 10
+            }
+          ],
+          "responseCount": 12,
+          "id": "league-meeting-2025-11-30-q2",
+          "selectionMode": "single"
+        },
+        {
+          "number": 3,
+          "title": "Expand taxi squad to five",
+          "question": "Expand the taxi squad to allow up to 5 players, while limiting it to first- and second-year players only",
+          "options": [
+            {
+              "label": "For this change",
+              "votes": 5
+            },
+            {
+              "label": "Against this change",
+              "votes": 7
+            }
+          ],
+          "responseCount": 12,
+          "id": "league-meeting-2025-11-30-q3",
+          "selectionMode": "single"
+        },
+        {
+          "number": 4,
+          "title": "Three-player taxi squad eligibility",
+          "question": "Keep the taxi squad at 3 players but limit it to first- and second-year players only",
+          "options": [
+            {
+              "label": "Yay",
+              "votes": 5
+            },
+            {
+              "label": "Keep the taxi squad as is",
+              "votes": 1
+            }
+          ],
+          "responseCount": 6,
+          "id": "league-meeting-2025-11-30-q4",
+          "selectionMode": "single"
+        },
+        {
+          "number": 5,
+          "title": "Offseason taxi eligibility reset",
+          "question": "Allow 1st and 2nd year player to reset their taxi squad eligibility each offseason",
+          "options": [
+            {
+              "label": "Yes",
+              "votes": 9
+            },
+            {
+              "label": "No",
+              "votes": 3
+            }
+          ],
+          "responseCount": 12,
+          "id": "league-meeting-2025-11-30-q5",
+          "selectionMode": "single"
+        },
+        {
+          "number": 6,
+          "title": "Three-tier taxi squad penalties",
+          "question": "3 Tiered punishment for violating taxi squad rules:\n1st violation: Loss of FAAB\n2nd violation: $20 fine\n3rd violation: Loss of Draft Pick (TBD later)",
+          "options": [
+            {
+              "label": "Yay",
+              "votes": 10
+            },
+            {
+              "label": "Nay",
+              "votes": 2
+            }
+          ],
+          "responseCount": 12,
+          "id": "league-meeting-2025-11-30-q6",
+          "selectionMode": "single"
+        },
+        {
+          "number": 7,
+          "title": "Toilet Bowl payout and trophy shipping",
+          "question": "Increase payout for the toilet bowl champ, or remove the loser of that game needing to ship the trophy",
+          "options": [
+            {
+              "label": "Increase the payout AND remove loser needing to ship the trophy",
+              "votes": 2
+            },
+            {
+              "label": "Only increase the payout",
+              "votes": 0
+            },
+            {
+              "label": "Only get rid of loser needing to ship the trophy",
+              "votes": 1
+            },
+            {
+              "label": "Make no changes",
+              "votes": 9
+            }
+          ],
+          "responseCount": 12,
+          "id": "league-meeting-2025-11-30-q7",
+          "selectionMode": "single"
+        },
+        {
+          "number": 8,
+          "title": "Increase dues for league funds",
+          "question": "Increase dues to help pay for misc (league funds)",
+          "options": [
+            {
+              "label": "Yes",
+              "votes": 3
+            },
+            {
+              "label": "No",
+              "votes": 9
+            }
+          ],
+          "responseCount": 12,
+          "id": "league-meeting-2025-11-30-q8",
+          "selectionMode": "single"
+        },
+        {
+          "number": 9,
+          "title": "Additional bench spot",
+          "question": "Add one more bench spot",
+          "options": [
+            {
+              "label": "Yes",
+              "votes": 8
+            },
+            {
+              "label": "No",
+              "votes": 4
+            }
+          ],
+          "responseCount": 12,
+          "id": "league-meeting-2025-11-30-q9",
+          "selectionMode": "single"
+        },
+        {
+          "number": 10,
+          "title": "Six-team playoff proposal",
+          "question": "6 team playoff instead of 8 team playoff",
+          "options": [
+            {
+              "label": "6 team playoff (removes two playoff spots)",
+              "votes": 7
+            },
+            {
+              "label": "8 team playoff (keeps it as it is now)",
+              "votes": 5
+            }
+          ],
+          "responseCount": 12,
+          "id": "league-meeting-2025-11-30-q10",
+          "selectionMode": "single"
+        },
+        {
+          "number": 11,
+          "title": "Trading draft picks two years out",
+          "question": "Be allowed to trade drafts picks two years out if you fully pay dues for that year (i.e., you could have traded 2027 picks this year if you fully paid for 2027. Or 2028 picks the starting on the Super Bowl)",
+          "options": [
+            {
+              "label": "Make no changes",
+              "votes": 0
+            },
+            {
+              "label": "Allow for picks to be traded two years out",
+              "votes": 12
+            }
+          ],
+          "responseCount": 12,
+          "id": "league-meeting-2025-11-30-q11",
+          "selectionMode": "single"
+        },
+        {
+          "number": 12,
+          "title": "Increase IR spots",
+          "question": "Increase IR spots by 1-2",
+          "options": [
+            {
+              "label": "Make no changes",
+              "votes": 4
+            },
+            {
+              "label": "Increase IR spots",
+              "votes": 8
+            }
+          ],
+          "responseCount": 12,
+          "id": "league-meeting-2025-11-30-q12",
+          "selectionMode": "single"
+        },
+        {
+          "number": 13,
+          "title": "Number of additional IR spots",
+          "question": "If yes to \"[i]ncrease IR spots by 1-2,\" how many spots should it increase by?",
+          "options": [
+            {
+              "label": "1 spot",
+              "votes": 5
+            },
+            {
+              "label": "2 spots",
+              "votes": 3
+            },
+            {
+              "label": "I voted against this change",
+              "votes": 4
+            }
+          ],
+          "responseCount": 12,
+          "id": "league-meeting-2025-11-30-q13",
+          "selectionMode": "single"
+        },
+        {
+          "number": 14,
+          "title": "Allow zero-dollar FAAB bids",
+          "question": "Allow $0 FAAB bids for waivers (current minimum is $1)",
+          "options": [
+            {
+              "label": "Keep minimum at $1",
+              "votes": 8
+            },
+            {
+              "label": "Allow $0 bids",
+              "votes": 4
+            }
+          ],
+          "responseCount": 12,
+          "id": "league-meeting-2025-11-30-q14",
+          "selectionMode": "single"
+        },
+        {
+          "number": 15,
+          "title": "Ban defenses",
+          "question": "Ban defenses",
+          "options": [
+            {
+              "label": "Keep defenses in the league",
+              "votes": 11
+            },
+            {
+              "label": "Removes defenses from the league",
+              "votes": 1
+            }
+          ],
+          "responseCount": 12,
+          "id": "league-meeting-2025-11-30-q15",
+          "selectionMode": "single"
+        }
+      ]
+    },
+    {
+      "id": "league-meeting-2026-02-09",
+      "title": "League Meeting 2/9/2026",
+      "createdDate": "2026-02-09",
+      "meetingDate": "2026-02-09",
+      "questions": [
+        {
+          "number": 1,
+          "id": "league-meeting-2026-02-09-q1",
+          "title": "New rulebook",
+          "question": "Approve the new rulebook?",
+          "options": [
+            {
+              "label": "Yes",
+              "votes": 12
+            },
+            {
+              "label": "No",
+              "votes": 0
+            }
+          ],
+          "responseCount": 12,
+          "selectionMode": "single",
+          "threshold": "majority"
+        },
+        {
+          "number": 2,
+          "id": "league-meeting-2026-02-09-q2",
+          "title": "Tier taxi squad punishments",
+          "question": "Tier Taxi Squad Punishments:\n(i) First Violation: Loss of FAAB (lose half your FAAB, if the violator has less than 50 FAAB, then they lose remaining FAAB and move to the next tier and lose $20)\n(ii) Second Violation: $20 fine.\n(iii) Third Violation: Loss of a Draft Pick (lose next 1st round pick)",
+          "options": [
+            {
+              "label": "Yes",
+              "votes": 11
+            },
+            {
+              "label": "No",
+              "votes": 1
+            }
+          ],
+          "responseCount": 12,
+          "selectionMode": "single"
+        },
+        {
+          "number": 3,
+          "id": "league-meeting-2026-02-09-q3",
+          "title": "Rivalry week",
+          "question": "Add a rivalry week?",
+          "options": [
+            {
+              "label": "Yes",
+              "votes": 10
+            },
+            {
+              "label": "No",
+              "votes": 2
+            }
+          ],
+          "responseCount": 12,
+          "selectionMode": "single",
+          "threshold": "majority"
+        },
+        {
+          "number": 4,
+          "id": "league-meeting-2026-02-09-q4",
+          "title": "Rival selection method",
+          "question": "How should we determine rivals?",
+          "options": [
+            {
+              "label": "Each team ranks each other 1-10. Highest pairs = your rival",
+              "votes": 2
+            },
+            {
+              "label": "Each owner submits a rivalry strength ranking for every other team using unique scores from 1–100, using a budget of 550 rivalry points",
+              "votes": 10
+            }
+          ],
+          "responseCount": 12,
+          "selectionMode": "single",
+          "threshold": "majority"
+        },
+        {
+          "number": 5,
+          "id": "league-meeting-2026-02-09-q5",
+          "title": "Add one IR spot",
+          "question": "Add one IR spot",
+          "options": [
+            {
+              "label": "Yes",
+              "votes": 11
+            },
+            {
+              "label": "No",
+              "votes": 1
+            }
+          ],
+          "responseCount": 12,
+          "selectionMode": "single",
+          "threshold": "supermajority"
+        },
+        {
+          "number": 6,
+          "id": "league-meeting-2026-02-09-q6",
+          "title": "Roster size",
+          "question": "Roster size - MULTIPLE SELECTIONS ARE ALLOWED\n(The only suggestion that will go into effect is the highest voted suggestion that receives supermajority approval)",
+          "options": [
+            {
+              "label": "Add one taxi squad spot",
+              "votes": 9
+            },
+            {
+              "label": "Add one bench spot",
+              "votes": 8
+            },
+            {
+              "label": "Do not add any spots",
+              "votes": 2
+            }
+          ],
+          "responseCount": 12,
+          "selectionMode": "multiple",
+          "threshold": "supermajority"
+        },
+        {
+          "number": 7,
+          "id": "league-meeting-2026-02-09-q7",
+          "title": "Reopen trading after championship",
+          "question": "Have trading re-open after championship round",
+          "options": [
+            {
+              "label": "Yes",
+              "votes": 4
+            },
+            {
+              "label": "No",
+              "votes": 8
+            }
+          ],
+          "responseCount": 12,
+          "selectionMode": "single",
+          "threshold": "majority"
+        },
+        {
+          "number": 8,
+          "id": "league-meeting-2026-02-09-q8",
+          "title": "Roster compliance date",
+          "question": "Move the roster compliance date to coincide with the start of Free Agency instead of week 1",
+          "options": [
+            {
+              "label": "Yes",
+              "votes": 9
+            },
+            {
+              "label": "No",
+              "votes": 3
+            }
+          ],
+          "responseCount": 12,
+          "selectionMode": "single",
+          "threshold": "majority"
+        },
+        {
+          "number": 9,
+          "id": "league-meeting-2026-02-09-q9",
+          "title": "Playoff structure",
+          "question": "Playoff Structure - MULTIPLE SELECTIONS ARE ALLOWED",
+          "options": [
+            {
+              "label": "6 Team Playoff",
+              "votes": 7
+            },
+            {
+              "label": "7 Team Playoff",
+              "votes": 10
+            },
+            {
+              "label": "8 Team Playoff",
+              "votes": 4
+            }
+          ],
+          "responseCount": 12,
+          "selectionMode": "multiple",
+          "threshold": "supermajority"
+        }
+      ]
+    }
+  ]
+}

@@ -7,6 +7,7 @@ import Button from '@/components/ui/Button';
 import CreatePollWizard from '@/components/admin/votes/CreatePollWizard';
 import AdminPollCard from '@/components/admin/votes/AdminPollCard';
 import AdminPollResults from '@/components/admin/votes/AdminPollResults';
+import HistoricalVoteArchive from '@/components/votes/HistoricalVoteArchive';
 import type { AdminPollEntry, BuilderState, Suggestion } from '@/components/admin/votes/types';
 
 function PollListSection({
@@ -43,6 +44,7 @@ export default function AdminVotesDashboard() {
   const [closeConfirm, setCloseConfirm] = useState<string | null>(null);
 
   const [showBuilder, setShowBuilder] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const [editPollId, setEditPollId] = useState<string | null>(null);
   const [editState, setEditState] = useState<BuilderState | null>(null);
   const [editCanChangeQuestions, setEditCanChangeQuestions] = useState(true);
@@ -218,6 +220,13 @@ export default function AdminVotesDashboard() {
         subtitle="Create drafts privately, then publish when members should see polls on the Vote page"
         actions={!showBuilder ? <Button onClick={() => setShowBuilder(true)}>+ New poll</Button> : null}
       />
+
+      {!loading && !error && <div className="mb-6 rounded-xl border border-[var(--border)] p-4">
+        <button type="button" aria-expanded={showHistory} onClick={() => setShowHistory(prev => !prev)} className="flex w-full items-center justify-between gap-2 text-left font-semibold">
+          <span>Historical voting archive</span><span aria-hidden="true">{showHistory ? '−' : '+'}</span>
+        </button>
+        {showHistory && <HistoricalVoteArchive admin />}
+      </div>}
 
       {showBuilder ? (
         <div ref={builderRef} className="mb-8">

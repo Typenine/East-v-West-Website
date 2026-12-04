@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev --turbopack",
     "prebuild": "python3 scripts/apply-post-draft-readiness.py && python3 scripts/fix-home-taxi-update-pattern.py && python3 scripts/apply-home-taxi-update.py",
-    "build": "npm run verify:ballot-notifications && npm run verify:widgets && npm run verify:post-draft && npm run verify:taxi && npm run verify:bot-memory && node scripts/migrate-on-build.mjs && next build",
+    "build": "npm run verify:historical-votes && npm run verify:ballot-notifications && npm run verify:widgets && npm run verify:post-draft && npm run verify:taxi && npm run verify:bot-memory && node scripts/migrate-on-build.mjs && next build",
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
@@ -22,7 +22,8 @@
     "cleanup:blob": "tsx scripts/cleanup-blob.ts",
     "setup:all": "npm run db:generate && npm run db:migrate && npm run db:seed && npm run migrate:blob-to-db -- --write && npm run migrate:blob-media-to-r2 -- --write && npm run cleanup:blob -- --confirm",
     "verify:r2": "node scripts/verify-r2.mjs",
-    "verify:ballot-notifications": "vitest run src/lib/server/ballot-webhook.test.ts"
+    "verify:ballot-notifications": "vitest run src/lib/server/ballot-webhook.test.ts",
+    "verify:historical-votes": "vitest run src/lib/votes/historical-votes.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.100.1",
