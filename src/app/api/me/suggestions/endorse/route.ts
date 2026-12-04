@@ -1,73 +1,17 @@
 import { NextRequest } from 'next/server';
 import { requireTeamUser } from '@/lib/server/session';
-import { getDb } from '@/server/db/client';
-import { suggestions } from '@/server/db/schema';
-import { eq } from 'drizzle-orm';
+import { recordBallotEndorsement, deliverBallotNotification } from '@/lib/server/ballot-notifications';
 import {
-  addSuggestionEndorsement,
   removeSuggestionEndorsement,
   getSuggestionVagueMap,
   getSuggestionVoteTagsMap,
   getSuggestionProposersMap,
-  getSuggestionTitlesMap,
-  markBallotEligibleIfThreshold,
   isSuggestionArchived,
 } from '@/server/db/queries';
 
-const DISCORD_WEBHOOK_URL = process.env.DISCORD_SUGGESTIONS_WEBHOOK_URL;
-const SITE_URL = process.env.SITE_URL;
-
-async function postBallotEligibleDiscord(
-  suggestionId: string,
-  eligibleCount: number,
-  title?: string,
-  category?: string,
-  proposerTeam?: string
-) {
-  if (!DISCORD_WEBHOOK_URL) return;
-  const base = (SITE_URL || '').replace(/\/$/, '');
-  // Use stable detail URL (not anchor)
-  const link = base ? `${base}/suggestions/${suggestionId}` : undefined;
-
-  // Build embed with title, category, count, and proposer info
-  const embedTitle = title ? `🗳️ Ballot Eligible: ${title}` : '🗳️ Ballot Eligible';
-  let description = `**This suggestion has reached the ballot!**\n\n`;
-  description += `**Endorsements:** ${eligibleCount}/3 (threshold met)\n`;
-  if (category) description += `**Category:** ${category}\n`;
-  if (proposerTeam) description += `**Proposed by:** ${proposerTeam}\n`;
-  if (link) description += `\n🔗 **[View Suggestion](${link})**`;
-
-  const embed = {
-    title: embedTitle,
-    description,
-    url: link,
-    color: 0x16a34a, // green
-    timestamp: new Date().toISOString(),
-  };
-
-  // Plain text link at top level for maximum visibility - include title for identification
-  const plainContent = link
-    ? `🗳️ **Ballot Eligible${title ? `: ${title}` : ''}** (${eligibleCount}/3 endorsements)\n${link}`
-    : undefined;
-
-  const payload = { content: plainContent, embeds: [embed], allowed_mentions: { parse: [] } };
-  const doPost = async (): Promise<Response> => fetch(DISCORD_WEBHOOK_URL!, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-  try {
-    let res = await doPost();
-    if (res.status === 429) {
-      const ra = res.headers.get('Retry-After');
-      const ms = ra ? parseFloat(ra) * 1000 : 1000;
-      await new Promise((r) => setTimeout(r, Math.min(ms, 5000)));
-      res = await doPost();
-    }
-    if (!res.ok) console.warn('[endorse] ballot webhook failed', res.status, await res.text().catch(() => ''));
-  } catch (e) {
-    console.warn('[endorse] ballot webhook error', e);
-  }
-}
-
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
 export async function PUT(req: NextRequest) {
   const ident = await requireTeamUser();
@@ -119,45 +63,16 @@ export async function PUT(req: NextRequest) {
 
   try {
     const ok = endorse
-      ? await addSuggestionEndorsement(suggestionId, ident.team)
+      ? await recordBallotEndorsement(suggestionId, ident.team)
       : await removeSuggestionEndorsement(suggestionId, ident.team);
     if (!ok) return Response.json({ error: 'Persist failed' }, { status: 500 });
-    // If endorsed, check ballot eligibility atomically and notify once
+    // Endorsement and queue creation commit together. Delivery failure must not
+    // undo an accepted endorsement; the durable queue will retry it.
     if (endorse) {
       try {
-        const { becameEligible, eligibleCount } = await markBallotEligibleIfThreshold(suggestionId);
-        if (becameEligible) {
-          // Fetch title, category, and proposer for the Discord message
-          let title: string | undefined;
-          let category: string | undefined;
-          let proposerTeam: string | undefined;
-          try {
-            // The suggestion group ID is a grouping key, not a category.
-            // Fetch the actual category and text for this suggestion only.
-            const [titlesMap, proposersMap, suggestionRows] = await Promise.all([
-              getSuggestionTitlesMap(),
-              getSuggestionProposersMap(),
-              getDb()
-                .select({ category: suggestions.category, text: suggestions.text })
-                .from(suggestions)
-                .where(eq(suggestions.id, suggestionId))
-                .limit(1),
-            ]);
-            const suggestion = suggestionRows[0];
-            category = suggestion?.category?.trim() || undefined;
-            proposerTeam = proposersMap[suggestionId];
-
-            // Older suggestions might have no saved title. Use their proposal
-            // text instead of sending a generic "Ballot Eligible" notification.
-            const proposalLine = suggestion?.text.match(/(?:^|\n)Proposal:\s*([^\n]+)/i)?.[1]?.trim();
-            const firstLine = suggestion?.text.split(/\r?\n/).map((line) => line.trim()).find(Boolean);
-            const fallbackTitle = (proposalLine || firstLine)?.replace(/^[^:]+:\s*/, '').trim();
-            title = (titlesMap[suggestionId]?.trim() || fallbackTitle || `Suggestion ${suggestionId.slice(0, 8)}`).slice(0, 180);
-          } catch {}
-          postBallotEligibleDiscord(suggestionId, eligibleCount, title, category, proposerTeam).catch(() => {});
-        }
-      } catch (e) {
-        console.warn('[endorse] ballot eligibility check failed', e);
+        await deliverBallotNotification(suggestionId);
+      } catch {
+        console.warn('[endorse] ballot notification processing failed', suggestionId);
       }
     }
     return Response.json({ ok: true, suggestionId, endorse });
