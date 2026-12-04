@@ -21,6 +21,7 @@ export interface Poll {
   confirmationMessage: string | null;
   responseLimit: number | null;
   resultsPublishedAt: string | null;
+  publishedQuestionIds?: string[] | null;
   createdAt: string;
   closedAt: string | null;
 }
@@ -92,6 +93,7 @@ export interface PollQuestionGridRow {
 }
 
 export interface PollQuestionOption {
+  linkedSuggestionId?: string | null;
   id: string;
   questionId: string;
   text: string;
@@ -99,6 +101,9 @@ export interface PollQuestionOption {
 }
 
 export interface PollQuestion {
+  linkedSuggestionId?: string | null;
+  thresholdType?: string | null;
+  thresholdValue?: number | null;
   id: string;
   pollId: string;
   questionType: QuestionType;

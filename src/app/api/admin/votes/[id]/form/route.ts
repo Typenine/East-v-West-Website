@@ -50,7 +50,6 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     description,
     deadline,
     anonymous,
-    resultVisibility,
     confirmationMessage,
     responseLimit,
     linkedSuggestionIds,
@@ -68,16 +67,17 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   };
 
   if (!title?.trim()) return Response.json({ error: 'Title is required.' }, { status: 400 });
+  if (questions?.length && !canEditQuestions) return Response.json({ error: 'Cannot change questions after responses exist.' }, { status: 409 });
 
   const metaOk = await updatePollFormMetadata(id, {
     title: title.trim(),
     description: description ?? null,
     deadline: deadline ?? null,
     anonymous,
-    resultVisibility,
+    resultVisibility: 'admin_publish',
     confirmationMessage: confirmationMessage ?? null,
     responseLimit: responseLimit ?? null,
-    linkedSuggestionIds: linkedSuggestionIds ?? null,
+    linkedSuggestionIds: poll.status === 'draft' ? (linkedSuggestionIds ?? null) : poll.linkedSuggestionIds,
   });
   if (!metaOk) return Response.json({ error: 'Failed to update poll.' }, { status: 500 });
 

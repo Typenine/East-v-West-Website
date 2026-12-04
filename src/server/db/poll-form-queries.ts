@@ -28,6 +28,7 @@ function rowToQuestionOption(r: Record<string, unknown>): PollQuestionOption {
     questionId: String(r.question_id),
     text: String(r.text),
     displayOrder: Number(r.display_order ?? 0),
+    linkedSuggestionId: r.linked_suggestion_id ? String(r.linked_suggestion_id) : null,
   };
 }
 
@@ -50,6 +51,9 @@ function rowToQuestion(
     id: String(r.id),
     pollId: String(r.poll_id),
     questionType: qType,
+    linkedSuggestionId: r.linked_suggestion_id ? String(r.linked_suggestion_id) : null,
+    thresholdType: r.threshold_type ? String(r.threshold_type) : null,
+    thresholdValue: r.threshold_value != null ? Number(r.threshold_value) : null,
     text: String(r.text),
     description: r.description ? String(r.description) : null,
     required: Boolean(r.required),
@@ -146,7 +150,10 @@ export type QuestionInput = {
   conditionValue?: string | null;
   conditionQuestionIndex?: number;
   conditionOptionIndex?: number;
-  options?: { text: string; displayOrder: number }[];
+  linkedSuggestionId?: string;
+  thresholdType?: string;
+  thresholdValue?: number;
+  options?: { text: string; displayOrder: number; linkedSuggestionId?: string }[];
   gridRows?: { text: string; displayOrder: number }[];
 };
 
@@ -178,7 +185,7 @@ export async function createQuestions(pollId: string, questions: QuestionInput[]
       INSERT INTO poll_questions (
         poll_id, question_type, text, description, required, shuffle_options, display_order,
         rating_min, rating_max, rating_min_label, rating_max_label, max_length,
-        condition_question_id, condition_option_id, condition_value
+        condition_question_id, condition_option_id, condition_value, linked_suggestion_id, threshold_type, threshold_value
       ) VALUES (
         ${pollId}::uuid,
         ${q.questionType}::question_type,
@@ -194,7 +201,7 @@ export async function createQuestions(pollId: string, questions: QuestionInput[]
         ${maxLengthForInsert(q)},
         ${(q.conditionQuestionId ?? null) as string | null}::uuid,
         ${(q.conditionOptionId ?? null) as string | null}::uuid,
-        ${q.conditionValue ?? null}
+        ${q.conditionValue ?? null}, ${q.linkedSuggestionId ?? null}, ${q.thresholdType ?? null}, ${q.thresholdValue ?? null}
       )
       RETURNING *
     `);
@@ -207,8 +214,8 @@ export async function createQuestions(pollId: string, questions: QuestionInput[]
     if (q.options?.length) {
       for (const opt of q.options) {
         const oRows = await db.execute(sql`
-          INSERT INTO poll_question_options (question_id, text, display_order)
-          VALUES (${String(qRow.id)}::uuid, ${opt.text}, ${opt.displayOrder})
+          INSERT INTO poll_question_options (question_id, text, display_order, linked_suggestion_id)
+          VALUES (${String(qRow.id)}::uuid, ${opt.text}, ${opt.displayOrder}, ${opt.linkedSuggestionId ?? null})
           RETURNING *
         `);
         const oRow = firstRowFromExecute(oRows);

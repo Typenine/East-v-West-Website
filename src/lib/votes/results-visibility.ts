@@ -17,3 +17,16 @@ export function surveyResultsVisibleToMembers(
   // admin_publish — commissioner must publish survey results explicitly.
   return poll.resultsPublishedAt != null;
 }
+
+/** An explicit selection is authoritative, including an empty selection. Null is a legacy poll. */
+export function visibleQuestionIds(
+  poll: Pick<Poll, 'status' | 'resultVisibility' | 'anonymous' | 'resultsPublishedAt' | 'publishedQuestionIds'>,
+  questionIds: string[],
+  responseCount: number,
+  totalEligible: number,
+): string[] {
+  if (Array.isArray(poll.publishedQuestionIds)) {
+    return poll.status === 'closed' ? questionIds.filter(id => poll.publishedQuestionIds!.includes(id)) : [];
+  }
+  return surveyResultsVisibleToMembers(poll, responseCount, totalEligible) ? questionIds : [];
+}

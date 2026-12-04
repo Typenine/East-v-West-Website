@@ -9,9 +9,8 @@ import {
   createRound,
   createOptions,
   deletePoll,
-  updateSuggestionVoteTag,
 } from '@/server/db/votes-queries';
-import { createQuestions, getResponseCount, applyQuestionConditions } from '@/server/db/poll-form-queries';
+import { createQuestions, getResponseCount, applyQuestionConditions, type QuestionInput } from '@/server/db/poll-form-queries';
 import { TOTAL_ELIGIBLE } from '@/lib/votes/types';
 import type { PollListItem, RoundWithDetails } from '@/lib/votes/types';
 
@@ -51,7 +50,7 @@ export async function GET(req: NextRequest) {
 
     return Response.json(items);
   } catch {
-    return Response.json([], { status: 200 });
+    return Response.json({ error: 'Could not load polls.' }, { status: 500 });
   }
 }
 
@@ -61,7 +60,7 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const {
-      title, description, eligibilityType, deadline, anonymous, resultVisibility,
+      title, description, eligibilityType, deadline, anonymous,
       linkedSuggestionIds, rounds: roundDefs, round1Options,
       confirmationMessage, responseLimit, questions: questionDefs,
     } = body as {
@@ -76,17 +75,11 @@ export async function POST(req: NextRequest) {
       round1Options?: Array<{ text: string; linkedSuggestionId?: string }>;
       confirmationMessage?: string;
       responseLimit?: number;
-      questions?: Array<{
-        questionType: string; text: string; description?: string; required?: boolean;
-        shuffleOptions?: boolean; displayOrder: number;
-        ratingMin?: number; ratingMax?: number; ratingMinLabel?: string; ratingMaxLabel?: string;
-        maxLength?: number | null; conditionQuestionId?: string; conditionOptionId?: string; conditionValue?: string;
-        conditionQuestionIndex?: number; conditionOptionIndex?: number;
-        options?: { text: string; displayOrder: number }[];
-      }>;
+      questions?: QuestionInput[];
     };
 
     if (!title?.trim()) return Response.json({ error: 'Title is required.' }, { status: 400 });
+    if ((questionDefs ?? []).some(q => (q.thresholdType && !['majority','supermajority','plurality','admin_defined'].includes(q.thresholdType)) || (q.thresholdType === 'admin_defined' && (!Number.isInteger(q.thresholdValue) || Number(q.thresholdValue) < 1)))) return Response.json({ error: 'Invalid question threshold.' }, { status: 400 });
 
     // Polls can have rounds, questions, or both — but must have at least one
     const hasRounds = roundDefs && roundDefs.length > 0;
@@ -107,9 +100,9 @@ export async function POST(req: NextRequest) {
       title: title.trim(),
       description: description?.trim() || null,
       eligibilityType: eligibilityType || 'team',
-      linkedSuggestionIds: linkedSuggestionIds?.length ? linkedSuggestionIds : null,
+      linkedSuggestionIds: Array.from(new Set([...(linkedSuggestionIds ?? []), ...(questionDefs ?? []).flatMap(q => [q.linkedSuggestionId, ...(q.options ?? []).map(o => o.linkedSuggestionId)]), ...(round1Options ?? []).map(o => o.linkedSuggestionId)].filter((v): v is string => typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v)))),
       anonymous: Boolean(anonymous),
-      resultVisibility: resultVisibility || 'admin_publish',
+      resultVisibility: 'admin_publish',
       deadline: deadline || null,
       confirmationMessage: confirmationMessage?.trim() || null,
       responseLimit: responseLimit ?? null,
@@ -173,10 +166,7 @@ export async function POST(req: NextRequest) {
       await applyQuestionConditions(createdQuestions, questionDefs!);
     }
 
-    // Update linked suggestion voteTags
-    for (const sid of linkedSuggestionIds ?? []) {
-      await updateSuggestionVoteTag(sid, 'voted_on').catch(() => {});
-    }
+    // Drafts do not change suggestion status. Mark proposals only when voting opens.
 
     return Response.json({ ok: true, poll, rounds: createdRounds, questions: createdQuestions }, { status: 201 });
   } catch (err) {

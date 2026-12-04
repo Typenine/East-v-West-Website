@@ -38,6 +38,7 @@ function rowToPoll(r: Record<string, unknown>): Poll {
     confirmationMessage: r.confirmation_message ? String(r.confirmation_message) : null,
     responseLimit: r.response_limit != null ? Number(r.response_limit) : null,
     resultsPublishedAt: toIso(r.results_published_at),
+    publishedQuestionIds: Array.isArray(r.published_question_ids) ? r.published_question_ids.map(String) : null,
     createdAt: toIso(r.created_at) ?? new Date().toISOString(),
     closedAt: toIso(r.closed_at),
   };
@@ -220,7 +221,7 @@ export async function createPoll(data: {
   try {
     const db = getDb();
     const rows = await db.execute(sql`
-      INSERT INTO polls (title, description, eligibility_type, linked_suggestion_ids, anonymous, result_visibility, deadline, confirmation_message, response_limit)
+      INSERT INTO polls (title, description, eligibility_type, linked_suggestion_ids, anonymous, result_visibility, deadline, confirmation_message, response_limit, published_question_ids)
       VALUES (
         ${data.title},
         ${data.description ?? null},
@@ -230,7 +231,7 @@ export async function createPoll(data: {
         ${data.resultVisibility}::result_visibility,
         ${data.deadline ? new Date(data.deadline) : null},
         ${data.confirmationMessage ?? null},
-        ${data.responseLimit ?? null}
+        ${data.responseLimit ?? null}, ARRAY[]::text[]
       )
       RETURNING *
     `);
