@@ -283,6 +283,242 @@
           "notes": "Two entries tied for the most votes. No tiebreaker or final award winner shown. Respondent email addresses excluded."
         }
       ]
+    },
+    {
+      "id": "league-meeting-2025-11-30",
+      "title": "League Meeting 11/30/25",
+      "createdDate": "2025-11-27",
+      "meetingDate": "2025-11-30",
+      "collectionStatus": "partial",
+      "questions": [
+        {
+          "number": 1,
+          "title": "Champions dinner",
+          "question": "Champions Dinner Proposal",
+          "options": [
+            {
+              "label": "The dinner menu for draft day is selected by the previous champion",
+              "votes": 2
+            },
+            {
+              "label": "The dinner menu for Friday is picked by the previous champion",
+              "votes": 7
+            },
+            {
+              "label": "No Champions Dinner",
+              "votes": 3
+            }
+          ],
+          "responseCount": 12,
+          "outcome": {
+            "type": "majority_preference",
+            "leadingOption": "The dinner menu for Friday is picked by the previous champion",
+            "confirmed": false
+          },
+          "notes": "Final adoption and applicable threshold not documented."
+        },
+        {
+          "number": 2,
+          "title": "Replace taxi squad with bench spots",
+          "question": "Ban the taxi squad and replace it with three bench spots",
+          "options": [
+            {
+              "label": "Get rid of the taxi squad",
+              "votes": 2
+            },
+            {
+              "label": "Keep the taxi squad",
+              "votes": 10
+            }
+          ],
+          "responseCount": 12,
+          "outcome": {
+            "type": "presumed_failed",
+            "leadingOption": "Keep the taxi squad",
+            "confirmed": false
+          }
+        },
+        {
+          "number": 3,
+          "title": "Expand taxi squad to five",
+          "question": "Expand the taxi squad to allow up to 5 players, while limiting it to first- and second-year players only",
+          "options": [
+            {
+              "label": "For this change",
+              "votes": 5
+            },
+            {
+              "label": "Against this change",
+              "votes": 7
+            }
+          ],
+          "responseCount": 12,
+          "outcome": {
+            "type": "presumed_failed",
+            "leadingOption": "Against this change",
+            "confirmed": false
+          }
+        },
+        {
+          "number": 4,
+          "title": "Three-player taxi squad eligibility",
+          "question": "Keep the taxi squad at 3 players but limit it to first- and second-year players only",
+          "options": [
+            {
+              "label": "Yay",
+              "votes": 5
+            },
+            {
+              "label": "Keep the taxi squad as is",
+              "votes": 1
+            }
+          ],
+          "responseCount": 6,
+          "outcome": {
+            "type": "majority_preference",
+            "leadingOption": "Yay",
+            "confirmed": false
+          },
+          "notes": "Only six responses; reason for lower participation and formal adoption not documented."
+        },
+        {
+          "number": 5,
+          "title": "Offseason taxi eligibility reset",
+          "question": "Allow 1st and 2nd year player to reset their taxi squad eligibility each offseason",
+          "options": [
+            {
+              "label": "Yes",
+              "votes": 9
+            },
+            {
+              "label": "No",
+              "votes": 3
+            }
+          ],
+          "responseCount": 12,
+          "outcome": {
+            "type": "presumed_passed",
+            "leadingOption": "Yes",
+            "confirmed": false
+          }
+        },
+        {
+          "number": 6,
+          "title": "Three-tier taxi squad penalties",
+          "question": "3 Tiered punishment for violating taxi squad rules:\n1st violation: Loss of FAAB\n2nd violation: $20 fine\n3rd violation: Loss of Draft Pick (TBD later)",
+          "options": [
+            {
+              "label": "Yay",
+              "votes": 10
+            },
+            {
+              "label": "Nay",
+              "votes": 2
+            }
+          ],
+          "responseCount": 12,
+          "outcome": {
+            "type": "presumed_passed",
+            "leadingOption": "Yay",
+            "confirmed": false
+          }
+        },
+        {
+          "number": 7,
+          "title": "Toilet Bowl payout and trophy shipping",
+          "question": "Increase payout for the toilet bowl champ, or remove the loser of that game needing to ship the trophy",
+          "options": [
+            {
+              "label": "Increase the payout AND remove loser needing to ship the trophy",
+              "votes": 2
+            },
+            {
+              "label": "Only increase the payout",
+              "votes": 0
+            },
+            {
+              "label": "Only get rid of loser needing to ship the trophy",
+              "votes": 1
+            },
+            {
+              "label": "Make no changes",
+              "votes": 9
+            }
+          ],
+          "responseCount": 12,
+          "outcome": {
+            "type": "majority_preference",
+            "leadingOption": "Make no changes",
+            "confirmed": false
+          }
+        },
+        {
+          "number": 8,
+          "title": "Increase dues for league funds",
+          "question": "Increase dues to help pay for misc (league funds)",
+          "options": [
+            {
+              "label": "Yes",
+              "votes": 3
+            },
+            {
+              "label": "No",
+              "votes": 9
+            }
+          ],
+          "responseCount": 12,
+          "outcome": {
+            "type": "presumed_failed",
+            "leadingOption": "No",
+            "confirmed": false
+          }
+        },
+        {
+          "number": 9,
+          "title": "Additional bench spot",
+          "question": "Add one more bench spot",
+          "options": [
+            {
+              "label": "Yes",
+              "votes": 8
+            },
+            {
+              "label": "No",
+              "votes": 4
+            }
+          ],
+          "responseCount": 12,
+          "outcome": {
+            "type": "majority_preference",
+            "leadingOption": "Yes",
+            "confirmed": false
+          },
+          "notes": "Two-thirds support; formal passage threshold and implementation not confirmed."
+        },
+        {
+          "number": 10,
+          "title": "Six-team playoff proposal",
+          "question": "6 team playoff instead of 8 team playoff",
+          "options": [
+            {
+              "label": "6 team playoff (removes two playoff spots)",
+              "votes": 7
+            },
+            {
+              "label": "8 team playoff (keeps it as it is now)",
+              "votes": 5
+            }
+          ],
+          "responseCount": 12,
+          "outcome": {
+            "type": "majority_preference",
+            "leadingOption": "6 team playoff (removes two playoff spots)",
+            "confirmed": false
+          },
+          "notes": "Simple majority favored six teams; do not treat as passed without confirming the applicable voting threshold and official outcome."
+        }
+      ],
+      "notes": "First batch of ten questions; additional screenshots expected. Formal voting thresholds and adoption not established from this batch."
     }
   ]
 }
