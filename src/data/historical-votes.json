@@ -1,0 +1,212 @@
+{
+  "schemaVersion": 1,
+  "source": "Google Forms response-summary screenshots supplied by league administrator",
+  "dateMeaning": "Form creation date; opening and closing dates are unknown unless separately documented.",
+  "forms": [
+    {
+      "id": "football-league-voting-survey-2024-01-26",
+      "title": "Football League Voting Survey",
+      "createdDate": "2024-01-26",
+      "questions": [
+        {
+          "number": 1,
+          "title": "League calendar",
+          "question": "League Calendar Vote: (League year starts on Super Bowl Sunday. League year ends after week 18)",
+          "options": [
+            {
+              "label": "Yes",
+              "votes": 11
+            },
+            {
+              "label": "No",
+              "votes": 2
+            }
+          ],
+          "responseCount": 13,
+          "outcome": {
+            "type": "presumed_passed",
+            "confirmed": false
+          }
+        },
+        {
+          "number": 2,
+          "title": "Trading resumption",
+          "question": "Trading may resume on Super Bowl Sunday.",
+          "options": [
+            {
+              "label": "Yes",
+              "votes": 12
+            },
+            {
+              "label": "No",
+              "votes": 1
+            }
+          ],
+          "responseCount": 13,
+          "outcome": {
+            "type": "presumed_passed",
+            "confirmed": false
+          }
+        },
+        {
+          "number": 3,
+          "title": "2024 draft date",
+          "question": "Saturday, June 15th, 2024 will be the date of the draft",
+          "options": [
+            {
+              "label": "Yes",
+              "votes": 12
+            },
+            {
+              "label": "No",
+              "votes": 1
+            }
+          ],
+          "responseCount": 13,
+          "outcome": {
+            "type": "presumed_passed",
+            "confirmed": false
+          }
+        },
+        {
+          "number": 4,
+          "title": "League dues",
+          "question": "Keep league dues at $120",
+          "options": [
+            {
+              "label": "Yes",
+              "votes": 12
+            },
+            {
+              "label": "No",
+              "votes": 1
+            }
+          ],
+          "responseCount": 13,
+          "outcome": {
+            "type": "presumed_passed",
+            "confirmed": false
+          }
+        },
+        {
+          "number": 5,
+          "title": "League payment schedule",
+          "question": "League Payment is set to be due at the following: (Half at start of the League Year (Super Bowl), other half on June 1st))",
+          "options": [
+            {
+              "label": "Yes",
+              "votes": 12
+            },
+            {
+              "label": "No",
+              "votes": 1
+            }
+          ],
+          "responseCount": 13,
+          "outcome": {
+            "type": "presumed_passed",
+            "confirmed": false
+          }
+        },
+        {
+          "number": 6,
+          "title": "Allocation of additional league funds",
+          "question": "**Assuming the League votes to finalize keeping the league dues at $120** 2. What should the extra $180 fund in league prizes?",
+          "options": [
+            {
+              "label": "Use the money to help fund the annual boy’s weekend.",
+              "votes": 2
+            },
+            {
+              "label": "Use the money to add to the weekly bonus, 2nd, and 3rd place.",
+              "votes": 5
+            },
+            {
+              "label": "Both, if possible.",
+              "votes": 6
+            }
+          ],
+          "responseCount": 13,
+          "outcome": {
+            "type": "plurality_preference",
+            "leadingOption": "Both, if possible.",
+            "confirmed": false
+          },
+          "notes": "Final implementation not established; no option received an outright majority."
+        },
+        {
+          "number": 7,
+          "title": "Roster compliance deadline",
+          "question": "Should this date be moved from the Hall of Fame Game to the start of the regular season?",
+          "options": [
+            {
+              "label": "Yes",
+              "votes": 11
+            },
+            {
+              "label": "No",
+              "votes": 2
+            }
+          ],
+          "responseCount": 13,
+          "outcome": {
+            "type": "presumed_passed",
+            "confirmed": false
+          },
+          "notes": "Original context: Rule clarification: The league rulebook currently states the following: “Teams must be compliant by the Hall of Fame Game each year.” Meaning that rosters will not need to be complaint until this point of the season (This includes IR, taxi squad, etc.)"
+        }
+      ],
+      "notes": "Numbering standardized because the original form restarted its numbering. Yes/no outcomes are presumed based on vote totals; historical thresholds and formal adoption not independently confirmed."
+    },
+    {
+      "id": "football-draft-trip-2024-04-16",
+      "title": "Football Draft Trip",
+      "createdDate": "2024-04-16",
+      "questions": [
+        {
+          "number": 1,
+          "title": "Trophy engraving preference",
+          "question": "If there is not enough room on the trophy for both the team and owner name, which of the team name or team owner(s) name be on the trophy?",
+          "options": [
+            {
+              "label": "Team Name",
+              "votes": 2
+            },
+            {
+              "label": "Owner(s) Name",
+              "votes": 8
+            }
+          ],
+          "responseCount": 10,
+          "outcome": {
+            "type": "majority_preference",
+            "leadingOption": "Owner(s) Name",
+            "confirmed": false
+          }
+        },
+        {
+          "number": 2,
+          "title": "Formal team branding",
+          "question": "Would you be interested in formalizing a team name and logo/colors for your team?",
+          "options": [
+            {
+              "label": "Yes",
+              "votes": 8
+            },
+            {
+              "label": "No",
+              "votes": 2
+            }
+          ],
+          "responseCount": 10,
+          "outcome": {
+            "type": "majority_preference",
+            "leadingOption": "Yes",
+            "confirmed": false
+          },
+          "notes": "Interest survey, not evidence of a mandatory branding rule."
+        }
+      ]
+    }
+  ]
+}
