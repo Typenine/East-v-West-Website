@@ -573,7 +573,7 @@ export default function VoteDetailPage() {
   return (
     <div className="container mx-auto px-4 py-8 max-w-2xl">
       <div className="mb-6">
-        <Link href="/votes" className="text-sm text-[var(--muted)] hover:text-[var(--accent)] transition-colors">← Back to Votes</Link>
+        <Link href={poll.status === 'closed' ? '/votes?tab=history' : '/votes?tab=active'} className="text-sm text-[var(--muted)] hover:text-[var(--accent)] transition-colors">← Back to Votes</Link>
       </div>
 
       <SectionHeader
@@ -581,6 +581,7 @@ export default function VoteDetailPage() {
         subtitle={poll.description ?? undefined}
       />
 
+      {poll.linkedSuggestionIds?.length ? <div className="mb-4 rounded-lg border border-[var(--border)] p-3"><p className="text-sm font-semibold">Original proposals</p><div className="flex flex-wrap gap-3 mt-1">{poll.linkedSuggestionIds.map((sid,i)=><Link key={sid} href={'/suggestions/'+sid} className="text-xs text-[var(--accent)] underline">View proposal {i+1}</Link>)}</div></div> : null}
       {/* Poll meta */}
       <div className="flex flex-wrap gap-2 items-center mb-6">
         <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_COLORS[poll.status] ?? STATUS_COLORS.draft}`}>{poll.status}</span>
@@ -670,7 +671,7 @@ export default function VoteDetailPage() {
       )}
 
       {/* Questions */}
-      {questions.length > 0 && (
+      {questions.length > 0 && poll.status !== 'closed' && (
         <Card className="mb-6">
           <CardHeader>
             <CardTitle className="text-base">Questions</CardTitle>
@@ -893,7 +894,7 @@ export default function VoteDetailPage() {
       )}
 
       {/* Closed poll — full form results */}
-      {poll.status === 'closed' && !showFormResults && poll.resultVisibility === 'admin_publish' && !poll.resultsPublishedAt && (
+      {poll.status === 'closed' && questions.length > 0 && !showFormResults && (
         <Card className="mb-6">
           <CardContent className="pt-4">
             <p className="text-sm text-[var(--muted)]">Results will be published by the commissioner.</p>
@@ -906,12 +907,12 @@ export default function VoteDetailPage() {
             <CardTitle className="text-base">Survey Results ({responseCount} response{responseCount !== 1 ? 's' : ''})</CardTitle>
           </CardHeader>
           <CardContent className="space-y-6">
-            {questions.filter((q) => q.questionType !== 'section_break').map((q) => {
+            {questions.filter((q) => q.questionType !== 'section_break' && formResults.some(fr=>fr.questionId===q.id)).map((q) => {
               const r = formResults.find((fr) => fr.questionId === q.id);
               return (
                 <div key={q.id} className="space-y-2">
                   <p className="text-sm font-medium">{q.text}</p>
-                  {r ? <FormResultDisplay result={r} /> : <p className="text-sm text-[var(--muted)]">No responses.</p>}
+                  {r ? <FormResultDisplay result={r} /> : null}
                 </div>
               );
             })}

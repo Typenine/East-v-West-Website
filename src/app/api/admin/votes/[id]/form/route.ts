@@ -30,7 +30,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     poll,
     builderState: pollToBuilderState(poll, questions),
     responseCount,
-    canEditQuestions: poll.status === 'draft' || (poll.status === 'open' && responseCount === 0),
+    canEditQuestions: poll.status === 'draft',
   });
 }
 
@@ -42,7 +42,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   if (!poll) return Response.json({ error: 'Not found.' }, { status: 404 });
 
   const responseCount = await getResponseCount(id);
-  const canEditQuestions = poll.status === 'draft' || (poll.status === 'open' && responseCount === 0);
+  const canEditQuestions = poll.status === 'draft';
 
   const body = await req.json().catch(() => ({}));
   const {
@@ -59,7 +59,6 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     description?: string;
     deadline?: string;
     anonymous?: boolean;
-    resultVisibility?: string;
     confirmationMessage?: string;
     responseLimit?: number;
     linkedSuggestionIds?: string[];

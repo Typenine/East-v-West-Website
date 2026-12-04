@@ -69,7 +69,6 @@ export async function POST(req: NextRequest) {
       eligibilityType: string;
       deadline?: string;
       anonymous?: boolean;
-      resultVisibility?: string;
       linkedSuggestionIds?: string[];
       rounds?: Array<{ voteType: string; survivorCount?: number; thresholdType: string; thresholdValue?: number; shuffleOptions?: boolean }>;
       round1Options?: Array<{ text: string; linkedSuggestionId?: string }>;

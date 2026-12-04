@@ -11,13 +11,9 @@ import {
   getAllVotesWithSelections,
   updatePollStatus,
   updateRoundStatus,
-  publishRoundResults,
   createOptions,
   deletePoll,
   markDiscordNotified,
-  publishPollSurveyResults,
-  updateSuggestionVoteTag,
-  getRoundById,
 } from '@/server/db/votes-queries';
 import {
   getQuestionsForPoll,
@@ -28,7 +24,8 @@ import {
 } from '@/server/db/poll-form-queries';
 import { computeRound, buildBallotMap } from '@/lib/votes/compute';
 import { TOTAL_ELIGIBLE } from '@/lib/votes/types';
-import { surveyResultsVisibleToMembers } from '@/lib/votes/results-visibility';
+import { visibleQuestionIds } from '@/lib/votes/results-visibility';
+import { openLinkedPoll } from '@/server/db/vote-publication';
 import type { PollDetail, RoundWithDetails, RoundResult } from '@/lib/votes/types';
 
 export const runtime = 'nodejs';
@@ -49,6 +46,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     if (!poll) return Response.json({ error: 'Not found.' }, { status: 404 });
 
     const admin = isAdmin(req);
+    if (!admin && !(await requireTeamUser())) return Response.json({ error: 'Sign in required.' }, { status: 401 });
     if (poll.status === 'draft' && !admin) return Response.json({ error: 'Not found.' }, { status: 404 });
 
     const rounds = await getRoundsForPoll(poll.id);
@@ -70,7 +68,6 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       const options = await getOptionsForRound(round.id);
       const voteCount = await getVoteCount(round.id);
       const resultsVisible =
-        admin ||
         poll.resultVisibility === 'immediate' ||
         (poll.resultVisibility === 'all_voted' && voteCount >= totalEligible) ||
         round.resultsPublishedAt != null;
@@ -103,13 +100,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const myFormResponse = voterId ? await getResponseByVoter(poll.id, voterId) : null;
 
     // Aggregate form results for members only when visibility rules allow
-    const pollResultsVisible =
-      admin ||
-      (questions.length > 0 && surveyResultsVisibleToMembers(poll, responseCount, totalEligible));
+    const visibleIds = new Set(visibleQuestionIds(poll, questions.map(q=>q.id), responseCount, totalEligible));
+    const visibleQuestions = questions.filter(q=>visibleIds.has(q.id) && q.questionType !== 'section_break');
     let formResults = null;
-    if (questions.length && pollResultsVisible) {
+    if (visibleQuestions.length) {
       const allResponses = await getAllResponses(poll.id);
-      formResults = await buildFormResults(questions, allResponses, poll.anonymous);
+      formResults = await buildFormResults(visibleQuestions, allResponses, poll.anonymous);
     }
 
     const detail: PollDetail = {
@@ -124,7 +120,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       formResults,
     };
 
-    return Response.json(detail);
+    return Response.json(detail, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch {
     return Response.json({ error: 'Server error.' }, { status: 500 });
   }
@@ -136,32 +132,36 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
   try {
     const body = await req.json();
-    const { action, roundNumber, roundId } = body as { action: string; roundNumber?: number; roundId?: string };
+    const { action, roundNumber } = body as { action: string; roundNumber?: number };
     const poll = await getPollById(id);
     if (!poll) return Response.json({ error: 'Not found.' }, { status: 404 });
 
     const rounds = await getRoundsForPoll(id);
-    const totalEligible = TOTAL_ELIGIBLE[poll.eligibilityType] ?? 12;
-
     // For form-only polls (no rounds): open/close directly
     if (action === 'open_poll') {
-      await updatePollStatus(id, 'open');
+      if (rounds.length || poll.status !== 'draft') return Response.json({ error: 'Only draft survey polls can open here.' }, { status: 409 });
+      if (!(await openLinkedPoll(id))) return Response.json({ error: 'Could not open poll.' }, { status: 500 });
       return Response.json({ ok: true });
     }
 
-    if (action === 'close_poll_now') {
-      await updatePollStatus(id, 'closed', new Date().toISOString());
+    if (action === 'close_poll_now' || action === 'close_poll') {
+      if (poll.status !== 'open') return Response.json({ error: 'Only an open vote can be closed.' }, { status: 409 });
+      for (const round of rounds.filter(r=>r.status==='open')) {
+        if (!(await updateRoundStatus(round.id,'closed',{closedAt:new Date().toISOString()}))) return Response.json({error:'Could not close round.'},{status:500});
+      }
+      if (!(await updatePollStatus(id, 'closed', new Date().toISOString()))) return Response.json({error:'Could not close vote.'},{status:500});
       return Response.json({ ok: true });
     }
 
     if (action === 'open_round') {
       const targetNum = roundNumber ?? 1;
+      if (poll.status === 'closed' || rounds.some(r=>r.status==='open') || (targetNum === 1 ? poll.status !== 'draft' : poll.status !== 'open')) return Response.json({error:'Vote is not ready to open this round.'},{status:409});
       const round = rounds.find((r) => r.roundNumber === targetNum);
       if (!round) return Response.json({ error: 'Round not found.' }, { status: 404 });
       if (round.status !== 'pending') return Response.json({ error: 'Round is not pending.' }, { status: 409 });
 
-      await updateRoundStatus(round.id, 'open', { openedAt: new Date().toISOString() });
-      if (targetNum === 1) await updatePollStatus(id, 'open');
+      if (!(await updateRoundStatus(round.id, 'open', { openedAt: new Date().toISOString() }))) return Response.json({error:'Could not open round.'},{status:500});
+      if (targetNum === 1 && !(await openLinkedPoll(id))) return Response.json({error:'Could not open vote.'},{status:500});
 
       // Discord open notification (first round only)
       if (targetNum === 1 && !poll.discordNotifiedOpen && DISCORD_VOTES_WEBHOOK_URL && !TEST_MODE) {
@@ -197,12 +197,16 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
 
     if (action === 'advance_round') {
-      const closedRound = rounds.find((r) => r.status === 'closed' && r.roundNumber < rounds.length);
+      if (poll.status !== 'open' || rounds.some(r=>r.status==='open')) return Response.json({error:'Close the current round before advancing.'},{status:409});
+      const closedRound = [...rounds].reverse().find((r) => r.status === 'closed' && r.roundNumber < rounds.length);
       if (!closedRound) return Response.json({ error: 'No closed non-final round to advance from.' }, { status: 409 });
 
       const nextRound = rounds.find((r) => r.roundNumber === closedRound.roundNumber + 1);
       if (!nextRound) return Response.json({ error: 'Next round not found.' }, { status: 404 });
 
+      if (nextRound.status !== 'pending') return Response.json({error:'Next round is not pending.'},{status:409});
+      const existing = await getOptionsForRound(nextRound.id);
+      if (existing.length) return Response.json({ok:true,nextRound,options:existing});
       // Compute survivors from the closed round
       const closedOptions = await getOptionsForRound(closedRound.id);
       const allVotes = await getAllVotesWithSelections(closedRound.id);
@@ -230,61 +234,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       return Response.json({ ok: true, nextRound, options: newOptions });
     }
 
-    if (action === 'publish_results') {
-      const targetRoundId = roundId ?? rounds.find((r) => r.status === 'closed')?.id;
-      if (!targetRoundId) return Response.json({ error: 'No closed round to publish.' }, { status: 409 });
-
-      const round = await getRoundById(targetRoundId);
-      if (!round) return Response.json({ error: 'Round not found.' }, { status: 404 });
-
-      await publishRoundResults(targetRoundId);
-
-      const isLastRound = round.roundNumber === rounds.length;
-      if (isLastRound) {
-        // Post Discord results notification
-        if (!poll.discordNotifiedClosed && DISCORD_VOTES_WEBHOOK_URL && !TEST_MODE) {
-          const link = `${SITE_URL}/votes/${id}`;
-          await postToDiscordWebhook(DISCORD_VOTES_WEBHOOK_URL, {
-            content: `Results are in for **${poll.title}**.\n${link}`,
-            embeds: [{ title: poll.title, url: link, color: 0x22c55e }],
-          }).catch(() => {});
-          await markDiscordNotified(id, 'closed');
-        }
-
-        // Update linked suggestion voteTags based on result
-        if (poll.linkedSuggestionIds?.length) {
-          const options = await getOptionsForRound(targetRoundId);
-          const allVotes = await getAllVotesWithSelections(targetRoundId);
-          const ballotMap = buildBallotMap(
-            allVotes.map((v) => ({ vote: v, selections: v.selections.map((s) => ({ optionId: s.optionId, rank: s.rank, selected: s.selected })) })),
-          );
-          const result = computeRound(round, ballotMap, options, poll.eligibilityType);
-          const passed = 'passed' in result ? result.passed : ('winners' in result && result.winners.length > 0);
-
-          for (const sid of poll.linkedSuggestionIds) {
-            await updateSuggestionVoteTag(sid, passed ? 'vote_passed' : 'vote_failed').catch(() => {});
-          }
-        }
-      }
-
-      return Response.json({ ok: true });
-    }
-
-    if (action === 'close_poll') {
-      await updatePollStatus(id, 'closed', new Date().toISOString());
-      return Response.json({ ok: true });
-    }
-
-    if (action === 'publish_survey_results') {
-      if (rounds.length > 0) {
-        return Response.json({ error: 'Use round publish for ballot polls.' }, { status: 409 });
-      }
-      if (poll.status !== 'closed') {
-        return Response.json({ error: 'Close the survey before publishing results.' }, { status: 409 });
-      }
-      const ok = await publishPollSurveyResults(id);
-      if (!ok) return Response.json({ error: 'Failed to publish survey results.' }, { status: 500 });
-      return Response.json({ ok: true });
+    if (action === 'publish_results' || action === 'publish_survey_results') {
+      return Response.json({error:'Use Admin Votes > Results to choose which results to publish.'},{status:409});
     }
 
     return Response.json({ error: 'Unknown action.' }, { status: 400 });
