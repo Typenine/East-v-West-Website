@@ -5,7 +5,7 @@ export type RuleItem = { code: string; title: string; label: string };
 function plainText(html: string): string {
   return html.replace(/<[^>]*>/g, '').replace(/&(?:lt|gt|amp|quot|apos|nbsp|#39);/g, entity => ({
     '&lt;': '<', '&gt;': '>', '&amp;': '&', '&quot;': '"', '&apos;': "'", '&nbsp;': ' ', '&#39;': "'",
-  }[entity] ?? entity)).replace(/\s+/g, ' ').trim();
+  } as Record<string, string>)[entity] ?? entity).replace(/\s+/g, ' ').trim();
 }
 
 /** Read the opening text of each paragraph/list item, including nested provisions. */
