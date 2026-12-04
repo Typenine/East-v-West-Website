@@ -25,7 +25,7 @@ import {
 import { computeRound, buildBallotMap } from '@/lib/votes/compute';
 import { TOTAL_ELIGIBLE } from '@/lib/votes/types';
 import { visibleQuestionIds } from '@/lib/votes/results-visibility';
-import { openLinkedPoll, getSuggestionDecisions } from '@/server/db/vote-publication';
+import { openLinkedPoll, getSuggestionDecisions, validateProposalIds } from '@/server/db/vote-publication';
 import type { PollDetail, RoundWithDetails, RoundResult } from '@/lib/votes/types';
 
 export const runtime = 'nodejs';
@@ -141,6 +141,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     // For form-only polls (no rounds): open/close directly
     if (action === 'open_poll') {
       if (rounds.length || poll.status !== 'draft') return Response.json({ error: 'Only draft survey polls can open here.' }, { status: 409 });
+      if (!(await validateProposalIds(poll.linkedSuggestionIds ?? [], id))) return Response.json({error:'A linked proposal is no longer eligible for voting.'},{status:409});
       if (!(await openLinkedPoll(id))) return Response.json({ error: 'Could not open poll.' }, { status: 500 });
       return Response.json({ ok: true });
     }
@@ -161,6 +162,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       if (!round) return Response.json({ error: 'Round not found.' }, { status: 404 });
       if (round.status !== 'pending') return Response.json({ error: 'Round is not pending.' }, { status: 409 });
 
+      if (targetNum === 1 && !(await validateProposalIds(poll.linkedSuggestionIds ?? [], id))) return Response.json({error:'A linked proposal is no longer eligible for voting.'},{status:409});
       if (!(await updateRoundStatus(round.id, 'open', { openedAt: new Date().toISOString() }))) return Response.json({error:'Could not open round.'},{status:500});
       if (targetNum === 1 && !(await openLinkedPoll(id))) return Response.json({error:'Could not open vote.'},{status:500});
 
@@ -190,49 +192,107 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       const openRound = rounds.find((r) => r.status === 'open');
       if (!openRound) return Response.json({ error: 'No open round.' }, { status: 409 });
 
-      await updateRoundStatus(openRound.id, 'closed', { closedAt: new Date().toISOString() });
+      if (!(await updateRoundStatus(openRound.id, 'closed', { closedAt: new Date().toISOString() }))) return Response.json({error:'Could not close round.'},{status:500});
       const isLastRound = openRound.roundNumber === rounds.length;
-      if (isLastRound) await updatePollStatus(id, 'closed', new Date().toISOString());
+      if (isLastRound && !(await updatePollStatus(id, 'closed', new Date().toISOString()))) return Response.json({error:'Could not close vote.'},{status:500});
 
       return Response.json({ ok: true });
     }
 
-    if (action === 'advance_round') {
+    if (action === 'advance_round' || action === 'advance_and_open') {
       if (poll.status !== 'open' || rounds.some(r=>r.status==='open')) return Response.json({error:'Close the current round before advancing.'},{status:409});
-      const closedRound = [...rounds].reverse().find((r) => r.status === 'closed' && r.roundNumber < rounds.length);
-      if (!closedRound) return Response.json({ error: 'No closed non-final round to advance from.' }, { status: 409 });
+      const closedRound = [...rounds]
+        .filter((candidate) => candidate.status === 'closed' && candidate.roundNumber < rounds.length)
+        .sort((a, b) => b.roundNumber - a.roundNumber)[0];
+      if (!closedRound) {
+        return Response.json({ error: 'No closed non-final round to advance from.' }, { status: 409 });
+      }
 
-      const nextRound = rounds.find((r) => r.roundNumber === closedRound.roundNumber + 1);
+      const nextRound = rounds.find((candidate) => candidate.roundNumber === closedRound.roundNumber + 1);
       if (!nextRound) return Response.json({ error: 'Next round not found.' }, { status: 404 });
+      if (nextRound.status !== 'pending') {
+        return Response.json({ error: 'The next round is not pending.' }, { status: 409 });
+      }
 
-      if (nextRound.status !== 'pending') return Response.json({error:'Next round is not pending.'},{status:409});
-      const existing = await getOptionsForRound(nextRound.id);
-      if (existing.length) return Response.json({ok:true,nextRound,options:existing});
-      // Compute survivors from the closed round
-      const closedOptions = await getOptionsForRound(closedRound.id);
-      const allVotes = await getAllVotesWithSelections(closedRound.id);
-      const ballotMap = buildBallotMap(
-        allVotes.map((v) => ({ vote: v, selections: v.selections.map((s) => ({ optionId: s.optionId, rank: s.rank, selected: s.selected })) })),
-      );
-      const result = computeRound(closedRound, ballotMap, closedOptions, poll.eligibilityType);
-      const survivorIds = 'survivors' in result ? result.survivors : 'winners' in result ? result.winners : [];
+      let nextOptions = await getOptionsForRound(nextRound.id);
+      if (nextOptions.length === 0) {
+        if (nextRound.voteType === 'yes_no') {
+          nextOptions = await createOptions([
+            { roundId: nextRound.id, text: 'Yes', displayOrder: 0 },
+            { roundId: nextRound.id, text: 'No', displayOrder: 1 },
+          ]);
+        } else {
+          const closedOptions = await getOptionsForRound(closedRound.id);
+          const allVotes = await getAllVotesWithSelections(closedRound.id);
+          const ballotMap = buildBallotMap(
+            allVotes.map((vote) => ({
+              vote,
+              selections: vote.selections.map((selection) => ({
+                optionId: selection.optionId,
+                rank: selection.rank,
+                selected: selection.selected,
+              })),
+            })),
+          );
+          const result = computeRound(closedRound, ballotMap, closedOptions, poll.eligibilityType);
+          const expectedSurvivors = Math.max(1, closedRound.survivorCount ?? 1);
+          const unresolvedTie =
+            result.type === 'borda'
+              ? result.survivors.length > expectedSurvivors
+              : result.type === 'yes_no'
+                ? false
+                : result.winners.length > expectedSurvivors;
+          if (unresolvedTie) {
+            return Response.json(
+              { error: 'The round is tied at the advancement cutoff. Resolve the tie before opening the next round.' },
+              { status: 409 },
+            );
+          }
 
-      // Create options in next round from survivors
-      const survivorOptions = survivorIds
-        .map((sid) => closedOptions.find((o) => o.id === sid))
-        .filter(Boolean) as typeof closedOptions;
+          const survivorIds =
+            result.type === 'borda'
+              ? result.survivors
+              : result.type === 'yes_no'
+                ? []
+                : result.winners;
 
-      const newOptions = await createOptions(
-        survivorOptions.map((opt, idx) => ({
-          roundId: nextRound.id,
-          text: opt.text,
-          linkedSuggestionId: opt.linkedSuggestionId,
-          carriedFromOptionId: opt.id,
-          displayOrder: idx,
-        })),
-      );
+          if (survivorIds.length === 0) {
+            return Response.json(
+              { error: 'This round has no advancing option. Resolve the result before opening the next round.' },
+              { status: 409 },
+            );
+          }
 
-      return Response.json({ ok: true, nextRound, options: newOptions });
+          const survivorOptions = survivorIds
+            .map((optionId) => closedOptions.find((option) => option.id === optionId))
+            .filter(Boolean) as typeof closedOptions;
+
+          nextOptions = await createOptions(
+            survivorOptions.map((option, index) => ({
+              roundId: nextRound.id,
+              text: option.text,
+              linkedSuggestionId: option.linkedSuggestionId,
+              carriedFromOptionId: option.id,
+              displayOrder: index,
+            })),
+          );
+        }
+
+        if (nextOptions.length === 0) {
+          return Response.json({ error: 'Failed to create the next round options.' }, { status: 500 });
+        }
+      }
+
+      if (action === 'advance_and_open' && nextRound.status !== 'open') {
+        const opened = await updateRoundStatus(nextRound.id, 'open', { openedAt: new Date().toISOString() });
+        if (!opened) return Response.json({ error: 'Failed to open the next round.' }, { status: 500 });
+      }
+
+      return Response.json({
+        ok: true,
+        nextRound: { ...nextRound, status: action === 'advance_and_open' ? 'open' : nextRound.status },
+        options: nextOptions,
+      });
     }
 
     if (action === 'publish_results' || action === 'publish_survey_results') {

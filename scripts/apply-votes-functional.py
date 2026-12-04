@@ -64,19 +64,6 @@ export async function getRoundsForPoll""",
 # Public votes API: surface load failures and cap formal ballots at four rounds.
 replace_once(
     'src/app/api/votes/route.ts',
-    """  } catch {
-    return Response.json([], { status: 200 });
-  }
-}""",
-    """  } catch (error) {
-    console.error('[GET /api/votes]', error instanceof Error ? error.message : error);
-    return Response.json({ error: 'Failed to load votes.' }, { status: 500 });
-  }
-}""",
-    'public votes error response',
-)
-replace_once(
-    'src/app/api/votes/route.ts',
     """    const hasRounds = roundDefs && roundDefs.length > 0;
     const hasQuestions = questionDefs && questionDefs.length > 0;""",
     """    const hasRounds = roundDefs && roundDefs.length > 0;
@@ -88,14 +75,6 @@ replace_once(
 )
 
 
-replace_once(
-    'src/app/api/votes/route.ts',
-    """              linkedSuggestionId: opt.linkedSuggestionId || null,""",
-    """              linkedSuggestionId:
-                opt.linkedSuggestionId ||
-                (linkedSuggestionIds?.length === round1Options.length ? linkedSuggestionIds[idx] : null),""",
-    'round option suggestion mapping',
-)
 
 # Detail API: visible results should actually be computed while an immediate or
 # all-voted poll is open.
@@ -106,163 +85,9 @@ replace_once(
     'live ballot results',
 )
 
-advance_block = r"""    if (action === 'advance_round' || action === 'advance_and_open') {
-      const closedRound = [...rounds]
-        .filter((candidate) => candidate.status === 'closed' && candidate.roundNumber < rounds.length)
-        .sort((a, b) => b.roundNumber - a.roundNumber)[0];
-      if (!closedRound) {
-        return Response.json({ error: 'No closed non-final round to advance from.' }, { status: 409 });
-      }
-
-      const nextRound = rounds.find((candidate) => candidate.roundNumber === closedRound.roundNumber + 1);
-      if (!nextRound) return Response.json({ error: 'Next round not found.' }, { status: 404 });
-      if (nextRound.status === 'closed') {
-        return Response.json({ error: 'The next round is already closed.' }, { status: 409 });
-      }
-
-      let nextOptions = await getOptionsForRound(nextRound.id);
-      if (nextOptions.length === 0) {
-        if (nextRound.voteType === 'yes_no') {
-          nextOptions = await createOptions([
-            { roundId: nextRound.id, text: 'Yes', displayOrder: 0 },
-            { roundId: nextRound.id, text: 'No', displayOrder: 1 },
-          ]);
-        } else {
-          const closedOptions = await getOptionsForRound(closedRound.id);
-          const allVotes = await getAllVotesWithSelections(closedRound.id);
-          const ballotMap = buildBallotMap(
-            allVotes.map((vote) => ({
-              vote,
-              selections: vote.selections.map((selection) => ({
-                optionId: selection.optionId,
-                rank: selection.rank,
-                selected: selection.selected,
-              })),
-            })),
-          );
-          const result = computeRound(closedRound, ballotMap, closedOptions, poll.eligibilityType);
-          const expectedSurvivors = Math.max(1, closedRound.survivorCount ?? 1);
-          const unresolvedTie =
-            result.type === 'borda'
-              ? result.survivors.length > expectedSurvivors
-              : result.type === 'yes_no'
-                ? false
-                : result.winners.length > expectedSurvivors;
-          if (unresolvedTie) {
-            return Response.json(
-              { error: 'The round is tied at the advancement cutoff. Resolve the tie before opening the next round.' },
-              { status: 409 },
-            );
-          }
-
-          const survivorIds =
-            result.type === 'borda'
-              ? result.survivors
-              : result.type === 'yes_no'
-                ? []
-                : result.winners;
-
-          if (survivorIds.length === 0) {
-            return Response.json(
-              { error: 'This round has no advancing option. Resolve the result before opening the next round.' },
-              { status: 409 },
-            );
-          }
-
-          const survivorOptions = survivorIds
-            .map((optionId) => closedOptions.find((option) => option.id === optionId))
-            .filter(Boolean) as typeof closedOptions;
-
-          nextOptions = await createOptions(
-            survivorOptions.map((option, index) => ({
-              roundId: nextRound.id,
-              text: option.text,
-              linkedSuggestionId: option.linkedSuggestionId,
-              carriedFromOptionId: option.id,
-              displayOrder: index,
-            })),
-          );
-        }
-
-        if (nextOptions.length === 0) {
-          return Response.json({ error: 'Failed to create the next round options.' }, { status: 500 });
-        }
-      }
-
-      if (action === 'advance_and_open' && nextRound.status !== 'open') {
-        const opened = await updateRoundStatus(nextRound.id, 'open', { openedAt: new Date().toISOString() });
-        if (!opened) return Response.json({ error: 'Failed to open the next round.' }, { status: 500 });
-      }
-
-      return Response.json({
-        ok: true,
-        nextRound: { ...nextRound, status: action === 'advance_and_open' ? 'open' : nextRound.status },
-        options: nextOptions,
-      });
-    }
-
-    if (action === 'publish_results') {"""
-
-replace_regex_once(
-    'src/app/api/votes/[id]/route.ts',
-    r"""    if \(action === 'advance_round'\) \{.*?\n    \}\n\n    if \(action === 'publish_results'\) \{""",
-    advance_block,
-    'idempotent round advancement',
-)
-
-suggestion_block = r"""        // Update linked suggestions individually. A multi-option poll must not
-        // mark every linked proposal as passed just because the poll has a winner.
-        const options = await getOptionsForRound(targetRoundId);
-        const allVotes = await getAllVotesWithSelections(targetRoundId);
-        const ballotMap = buildBallotMap(
-          allVotes.map((vote) => ({
-            vote,
-            selections: vote.selections.map((selection) => ({
-              optionId: selection.optionId,
-              rank: selection.rank,
-              selected: selection.selected,
-            })),
-          })),
-        );
-        const result = computeRound(round, ballotMap, options, poll.eligibilityType);
-
-        if (result.type === 'yes_no') {
-          for (const suggestionId of poll.linkedSuggestionIds ?? []) {
-            await updateSuggestionVoteTag(
-              suggestionId,
-              result.passed ? 'vote_passed' : 'vote_failed',
-            ).catch(() => {});
-          }
-        } else {
-          const advancingIds = new Set(
-            result.type === 'borda' ? result.survivors : result.winners,
-          );
-          for (const option of options) {
-            if (!option.linkedSuggestionId) continue;
-            await updateSuggestionVoteTag(
-              option.linkedSuggestionId,
-              advancingIds.has(option.id) ? 'vote_passed' : 'vote_failed',
-            ).catch(() => {});
-          }
-        }"""
-
-replace_regex_once(
-    'src/app/api/votes/[id]/route.ts',
-    r"""        // Update linked suggestion voteTags based on result\n        if \(poll\.linkedSuggestionIds\?\.length\) \{.*?\n        \}""",
-    suggestion_block,
-    'linked suggestion outcomes',
-)
 
 # Commissioner workflow uses the most recently closed round and one idempotent
 # server action to build and open the next round.
-replace_once(
-    'src/components/admin/votes/AdminPollCard.tsx',
-    """  const closedNonFinal = entry.rounds.find((r) => r.status === 'closed' && r.roundNumber < entry.roundCount);""",
-    """  const closedNonFinal = [...entry.rounds]
-    .filter((r) => r.status === 'closed' && r.roundNumber < entry.roundCount)
-    .sort((a, b) => b.roundNumber - a.roundNumber)[0];""",
-    'latest closed admin round',
-)
 replace_once(
     'src/components/admin/votes/AdminPollCard.tsx',
     """    if (body.action === 'advance_and_open') {
@@ -305,12 +130,6 @@ replace_once(
               {state.rounds.length >= 4 ? '4-round maximum reached' : '+ Add round'}
             </button>""",
     'four-round builder control',
-)
-replace_once(
-    'src/components/admin/votes/CreatePollWizard.tsx',
-    """              Hides who wrote each text answer from members. Totals (e.g. 8 voted Yes) still show unless you set results to &quot;When I publish&quot; and publish after closing.""",
-    """              Hides respondent identities from members and commissioner result views. The system still retains an internal identity key to prevent duplicate responses.""",
-    'anonymous poll explanation',
 )
 
 # Existing ballots are preloaded, live results display correctly, and ballot +
