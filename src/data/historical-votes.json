@@ -732,6 +732,31 @@
           "threshold": "supermajority"
         }
       ]
+    },
+    {
+      "id": "2028-final-location-vote-2026-08-08",
+      "title": "2028 Final Location Vote",
+      "createdDate": "2026-08-08",
+      "questions": [
+        {
+          "number": 1,
+          "id": "2028-final-location-vote-2026-08-08-q1",
+          "title": "Annual Pro Bowl weekend league meeting",
+          "question": "Have a yearly league meeting on pro bowl weekend?",
+          "options": [
+            {
+              "label": "Yes",
+              "votes": 11
+            },
+            {
+              "label": "No",
+              "votes": 1
+            }
+          ],
+          "responseCount": 12,
+          "selectionMode": "single"
+        }
+      ]
     }
   ]
 }

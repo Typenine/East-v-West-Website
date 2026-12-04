@@ -16,9 +16,29 @@ export type HistoricalForm = {
   meetingDate?: string;
   questions: HistoricalQuestion[];
 };
-export type HistoricalFormWithOutcomes = Omit<HistoricalForm, 'questions'> & {
-  questions: (HistoricalQuestion & { outcome: HistoricalOutcome })[];
+export type HistoricalQuestionWithOutcomes = HistoricalQuestion & {
+  outcome: HistoricalOutcome;
+  optionOutcomes: Record<string, HistoricalOutcome>;
 };
+export type HistoricalFormWithOutcomes = Omit<HistoricalForm, 'questions'> & {
+  questions: HistoricalQuestionWithOutcomes[];
+};
+export function supportsOptionOutcomes(question: Pick<HistoricalQuestion, 'options'>): boolean {
+  return question.options.length >= 3;
+}
+// Labels are preserved verbatim in the immutable source archive; the index is
+// scoped to the stable question ID, and existing option ordering must be retained.
+export function isHistoricalOptionIndex(question: Pick<HistoricalQuestion, 'options'>, index: unknown): index is number {
+  return supportsOptionOutcomes(question) && typeof index === 'number' && Number.isInteger(index) && index >= 0 && index < question.options.length;
+}
+export function hasOptionOutcomes(question: HistoricalQuestionWithOutcomes): boolean {
+  return supportsOptionOutcomes(question) && Object.values(question.optionOutcomes).some(value => value !== 'unmarked');
+}
+export function matchesHistoricalOutcome(question: HistoricalQuestionWithOutcomes, outcome: string): boolean {
+  if (outcome === 'all') return true;
+  if (hasOptionOutcomes(question)) return question.options.some((_, index) => (question.optionOutcomes[String(index)] ?? 'unmarked') === outcome);
+  return question.outcome === outcome;
+}
 export const HISTORICAL_OUTCOMES: Record<HistoricalOutcome, string> = {
   unmarked: 'Unmarked',
   passed: 'Passed',

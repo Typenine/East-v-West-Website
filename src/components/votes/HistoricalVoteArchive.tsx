@@ -4,6 +4,9 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   HISTORICAL_OUTCOMES,
   historicalPercentage,
+  supportsOptionOutcomes,
+  hasOptionOutcomes,
+  matchesHistoricalOutcome,
   type HistoricalFormWithOutcomes,
   type HistoricalOutcome,
 } from '@/lib/votes/historical-types';
@@ -58,7 +61,7 @@ export default function HistoricalVoteArchive({ admin = false }: { admin?: boole
         return {
           ...form,
           questions: form.questions.filter(q =>
-            (status === 'all' || q.outcome === status) &&
+            matchesHistoricalOutcome(q, status) &&
             (!term || formMatches || [q.title, q.question, q.notes ?? '', ...q.options.map(o => o.label)].join(' ').toLowerCase().includes(term))
           ),
         };
@@ -67,22 +70,28 @@ export default function HistoricalVoteArchive({ admin = false }: { admin?: boole
       .sort((a, b) => sort === 'newest' ? b.createdDate.localeCompare(a.createdDate) : a.createdDate.localeCompare(b.createdDate));
   }, [forms, query, year, sort, status]);
 
-  async function save(questionId: string, outcome: HistoricalOutcome) {
+  async function save(questionId: string, outcome: HistoricalOutcome, optionIndex?: number) {
     if (!admin || busy) return;
-    setBusy(questionId);
+    const key = optionIndex === undefined ? questionId : questionId + '-option-' + optionIndex;
+    setBusy(key);
     setSaved(null);
-    setSaveError(prev => ({ ...prev, [questionId]: '' }));
+    setSaveError(prev => ({ ...prev, [key]: '' }));
     try {
       const response = await fetch(endpoint, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ questionId, outcome }),
+        body: JSON.stringify({ questionId, outcome, ...(optionIndex === undefined ? {} : { optionIndex }) }),
       });
       if (!response.ok) throw new Error('Could not save outcome. Try again.');
-      setForms(prev => prev.map(form => ({ ...form, questions: form.questions.map(q => q.id === questionId ? { ...q, outcome } : q) })));
-      setSaved(questionId);
+      setForms(prev => prev.map(form => ({
+        ...form,
+        questions: form.questions.map(q => q.id !== questionId ? q : optionIndex === undefined
+          ? { ...q, outcome }
+          : { ...q, optionOutcomes: { ...q.optionOutcomes, [String(optionIndex)]: outcome } }),
+      })));
+      setSaved(key);
     } catch {
-      setSaveError(prev => ({ ...prev, [questionId]: 'Could not save outcome. Try again.' }));
+      setSaveError(prev => ({ ...prev, [key]: 'Could not save outcome. Try again.' }));
     } finally { setBusy(null); }
   }
 
@@ -93,7 +102,7 @@ export default function HistoricalVoteArchive({ admin = false }: { admin?: boole
       <div>
         <h2 className="text-lg font-semibold">Historical voting archive</h2>
         <p className="text-sm text-[var(--muted)]">Google Forms results · {forms.length} ballots · {forms.reduce((sum, f) => sum + f.questions.length, 0)} questions. Dates are form creation dates, not necessarily voting dates.</p>
-        {admin && <p className="mt-1 text-sm text-[var(--muted)]">Set outcomes individually. Changes save immediately; no outcome is calculated from the vote totals.</p>}
+        {admin && <p className="mt-1 text-sm text-[var(--muted)]">Set outcomes manually. For questions with three or more choices, mark each option separately. Option outcomes take precedence over the overall outcome. Changes save immediately.</p>}
       </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <input className={fieldClass + ' col-span-2 sm:col-span-4'} aria-label="Search historical votes" placeholder="Search ballots, proposals and options…" value={query} onChange={e => setQuery(e.target.value)} />
@@ -126,7 +135,7 @@ export default function HistoricalVoteArchive({ admin = false }: { admin?: boole
                 <section key={question.id} className="space-y-3 p-4 sm:p-5">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <h3 className="font-semibold">{question.title}</h3>
-                    {!admin && question.outcome !== 'unmarked' && <span className={'text-sm font-medium ' + outcomeColors[question.outcome]}>{HISTORICAL_OUTCOMES[question.outcome]}</span>}
+                    {!admin && !hasOptionOutcomes(question) && question.outcome !== 'unmarked' && <span className={'text-sm font-medium ' + outcomeColors[question.outcome]}>{supportsOptionOutcomes(question) ? 'Overall: ' : ''}{HISTORICAL_OUTCOMES[question.outcome]}</span>}
                   </div>
                   <p className="whitespace-pre-line text-sm text-[var(--text)]">{question.question.replace(/\*\*/g, '').replace(/\$120 2\. /, '$120: ')}</p>
                   {question.notes && <p className="whitespace-pre-line text-xs text-[var(--muted)]">{question.notes}</p>}
@@ -134,22 +143,35 @@ export default function HistoricalVoteArchive({ admin = false }: { admin?: boole
                   <div className="space-y-2.5">
                     {question.options.map((option, index) => {
                       const percent = historicalPercentage(option.votes, question.responseCount);
+                      const optionOutcome = question.optionOutcomes[String(index)] ?? 'unmarked';
+                      const optionKey = question.id + '-option-' + index;
                       return <div key={index} className="space-y-1">
                         <div className="flex items-start justify-between gap-3 text-sm">
                           <span className="min-w-0 break-words">{option.label}</span>
                           <span className="shrink-0 tabular-nums text-[var(--muted)]">{option.votes} ({percent}%)</span>
                         </div>
                         <div aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-[var(--surface-strong)]"><div className="h-full rounded-full bg-[var(--accent)]" style={{ width: percent + '%' }} /></div>
+                        {supportsOptionOutcomes(question) && (
+                          admin ? <div className="flex flex-wrap items-center gap-2 pt-1">
+                            <label className="text-xs text-[var(--muted)]" htmlFor={optionKey}>Option outcome</label>
+                            <select id={optionKey} aria-label={'Outcome for ' + option.label} className={fieldClass} value={optionOutcome} disabled={busy !== null} onChange={e => void save(question.id, e.target.value as HistoricalOutcome, index)}>
+                              {Object.entries(HISTORICAL_OUTCOMES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                            </select>
+                            <span role="status" className="text-xs text-[var(--muted)]">{busy === optionKey ? 'Saving…' : saved === optionKey ? 'Saved' : ''}</span>
+                            {saveError[optionKey] && <span role="alert" className="text-xs text-red-500">{saveError[optionKey]}</span>}
+                          </div> : optionOutcome !== 'unmarked' ? <span className={'block text-sm font-medium ' + outcomeColors[optionOutcome]}>{HISTORICAL_OUTCOMES[optionOutcome]}</span> : null
+                        )}
                       </div>;
                     })}
                   </div>
                   {admin && <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-3">
-                    <label className="text-sm font-medium" htmlFor={'outcome-' + question.id}>Official outcome</label>
+                    <label className="text-sm font-medium" htmlFor={'outcome-' + question.id}>{supportsOptionOutcomes(question) ? 'Overall outcome (optional)' : 'Official outcome'}</label>
                     <select id={'outcome-' + question.id} className={fieldClass} value={question.outcome} disabled={busy !== null} onChange={e => void save(question.id, e.target.value as HistoricalOutcome)}>
                       {Object.entries(HISTORICAL_OUTCOMES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                     </select>
                     <span role="status" className="text-xs text-[var(--muted)]">{busy === question.id ? 'Saving…' : saved === question.id ? 'Saved' : ''}</span>
                     {saveError[question.id] && <span role="alert" className="text-xs text-red-500">{saveError[question.id]}</span>}
+                    {supportsOptionOutcomes(question) && hasOptionOutcomes(question) && <p className="w-full text-xs text-[var(--muted)]">The public archive shows option outcomes instead of this overall label.</p>}
                   </div>}
                 </section>
               ))}
