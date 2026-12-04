@@ -516,9 +516,120 @@
             "confirmed": false
           },
           "notes": "Simple majority favored six teams; do not treat as passed without confirming the applicable voting threshold and official outcome."
+        },
+        {
+          "number": 11,
+          "title": "Trading draft picks two years out",
+          "question": "Be allowed to trade drafts picks two years out if you fully pay dues for that year (i.e., you could have traded 2027 picks this year if you fully paid for 2027. Or 2028 picks the starting on the Super Bowl)",
+          "options": [
+            {
+              "label": "Make no changes",
+              "votes": 0
+            },
+            {
+              "label": "Allow for picks to be traded two years out",
+              "votes": 12
+            }
+          ],
+          "responseCount": 12,
+          "outcome": {
+            "type": "presumed_passed",
+            "leadingOption": "Allow for picks to be traded two years out",
+            "confirmed": false
+          }
+        },
+        {
+          "number": 12,
+          "title": "Increase IR spots",
+          "question": "Increase IR spots by 1-2",
+          "options": [
+            {
+              "label": "Make no changes",
+              "votes": 4
+            },
+            {
+              "label": "Increase IR spots",
+              "votes": 8
+            }
+          ],
+          "responseCount": 12,
+          "outcome": {
+            "type": "majority_preference",
+            "leadingOption": "Increase IR spots",
+            "confirmed": false
+          },
+          "notes": "Two-thirds support; applicable threshold and formal adoption not confirmed."
+        },
+        {
+          "number": 13,
+          "title": "Number of additional IR spots",
+          "question": "If yes to \"[i]ncrease IR spots by 1-2,\" how many spots should it increase by?",
+          "options": [
+            {
+              "label": "1 spot",
+              "votes": 5
+            },
+            {
+              "label": "2 spots",
+              "votes": 3
+            },
+            {
+              "label": "I voted against this change",
+              "votes": 4
+            }
+          ],
+          "responseCount": 12,
+          "outcome": {
+            "type": "majority_preference",
+            "leadingOption": "1 spot",
+            "confirmed": false
+          },
+          "notes": "Conditional follow-up to question 12: one additional spot received 5 of 8 votes among those selecting an increase (62.5%); four respondents indicated opposition to the original change."
+        },
+        {
+          "number": 14,
+          "title": "Allow zero-dollar FAAB bids",
+          "question": "Allow $0 FAAB bids for waivers (current minimum is $1)",
+          "options": [
+            {
+              "label": "Keep minimum at $1",
+              "votes": 8
+            },
+            {
+              "label": "Allow $0 bids",
+              "votes": 4
+            }
+          ],
+          "responseCount": 12,
+          "outcome": {
+            "type": "presumed_failed",
+            "leadingOption": "Keep minimum at $1",
+            "confirmed": false
+          }
+        },
+        {
+          "number": 15,
+          "title": "Ban defenses",
+          "question": "Ban defenses",
+          "options": [
+            {
+              "label": "Keep defenses in the league",
+              "votes": 11
+            },
+            {
+              "label": "Removes defenses from the league",
+              "votes": 1
+            }
+          ],
+          "responseCount": 12,
+          "outcome": {
+            "type": "presumed_failed",
+            "leadingOption": "Keep defenses in the league",
+            "confirmed": false
+          }
         }
       ],
-      "notes": "First batch of ten questions; additional screenshots expected. Formal voting thresholds and adoption not established from this batch."
+      "notes": "Fifteen distinct questions recorded across two batches. Repeated six-team playoff screenshot counted only once. Formal voting thresholds and adoption not established from screenshots."
     }
   ]
 }
