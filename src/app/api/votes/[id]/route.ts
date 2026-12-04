@@ -283,7 +283,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         }
       }
 
-      if (action === 'advance_and_open' && nextRound.status !== 'open') {
+      if (action === 'advance_and_open') {
         const opened = await updateRoundStatus(nextRound.id, 'open', { openedAt: new Date().toISOString() });
         if (!opened) return Response.json({ error: 'Failed to open the next round.' }, { status: 500 });
       }
