@@ -12,6 +12,8 @@ import {
 } from '@/server/db/votes-queries';
 import { createQuestions, getResponseCount, applyQuestionConditions, type QuestionInput } from '@/server/db/poll-form-queries';
 import { TOTAL_ELIGIBLE } from '@/lib/votes/types';
+import { validateProposalIds } from '@/server/db/vote-publication';
+import { requireTeamUser } from '@/lib/server/session';
 import type { PollListItem, RoundWithDetails } from '@/lib/votes/types';
 
 export const runtime = 'nodejs';
@@ -24,6 +26,7 @@ function isAdmin(req: NextRequest): boolean {
 export async function GET(req: NextRequest) {
   try {
     const includeDraft = isAdmin(req);
+    if (!includeDraft && !(await requireTeamUser())) return Response.json({error:'Sign in required.'},{status:401});
     const polls = await listPolls(includeDraft);
     const items: PollListItem[] = [];
 
@@ -94,12 +97,14 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const ids = [...new Set([...(linkedSuggestionIds ?? []), ...(questionDefs ?? []).flatMap(q=>[q.linkedSuggestionId,...(q.options ?? []).map(o=>o.linkedSuggestionId)]), ...(round1Options ?? []).map(o=>o.linkedSuggestionId)].filter((v):v is string=>Boolean(v)))];
+    if (!(await validateProposalIds(ids))) return Response.json({error:'A linked proposal is not eligible or already belongs to another ballot.'},{status:409});
     // Create poll
     const poll = await createPoll({
       title: title.trim(),
       description: description?.trim() || null,
       eligibilityType: eligibilityType || 'team',
-      linkedSuggestionIds: Array.from(new Set([...(linkedSuggestionIds ?? []), ...(questionDefs ?? []).flatMap(q => [q.linkedSuggestionId, ...(q.options ?? []).map(o => o.linkedSuggestionId)]), ...(round1Options ?? []).map(o => o.linkedSuggestionId)].filter((v): v is string => typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v)))),
+      linkedSuggestionIds: ids.length ? ids : null,
       anonymous: Boolean(anonymous),
       resultVisibility: 'admin_publish',
       deadline: deadline || null,

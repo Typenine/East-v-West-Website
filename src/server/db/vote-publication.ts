@@ -47,3 +47,16 @@ export async function openLinkedPoll(pollId:string):Promise<boolean> {
   `);
   return !!firstRowFromExecute(result);
 }
+
+export async function validateProposalIds(ids: string[], excludePollId?: string): Promise<boolean> {
+  if (!ids.length) return true;
+  if (ids.some(id=>typeof id!=='string'||!(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)))) return false;
+  const result = await getDb().execute(sql`
+    SELECT count(DISTINCT s.id)::int AS n FROM suggestions s
+    WHERE s.id::text IN (SELECT jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb))
+      AND s.status='open' AND s.archived_at IS NULL AND COALESCE(s.vague,0)=0 AND s.vote_tag IS NULL
+      AND (COALESCE(s.ballot_forced,0)=1 OR (SELECT count(DISTINCT team) FROM suggestion_endorsements e WHERE e.suggestion_id=s.id AND (s.proposer_team IS NULL OR e.team<>s.proposer_team))>=3)
+      AND NOT EXISTS(SELECT 1 FROM polls p WHERE p.id::text<>COALESCE(${excludePollId ?? null}::text,'') AND s.id::text=ANY(p.linked_suggestion_ids))
+  `);
+  return Number(firstRowFromExecute(result)?.n ?? 0)===new Set(ids).size;
+}

@@ -7,6 +7,7 @@ import {
   replacePollQuestions,
   type QuestionInput,
 } from '@/server/db/poll-form-queries';
+import { validateProposalIds } from '@/server/db/vote-publication';
 import { pollToBuilderState } from '@/lib/votes/poll-builder';
 
 export const runtime = 'nodejs';
@@ -41,7 +42,6 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   const poll = await getPollById(id);
   if (!poll) return Response.json({ error: 'Not found.' }, { status: 404 });
 
-  const responseCount = await getResponseCount(id);
   const canEditQuestions = poll.status === 'draft';
 
   const body = await req.json().catch(() => ({}));
@@ -68,6 +68,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   if (!title?.trim()) return Response.json({ error: 'Title is required.' }, { status: 400 });
   if (questions?.length && !canEditQuestions) return Response.json({ error: 'Cannot change questions after responses exist.' }, { status: 409 });
 
+  if (canEditQuestions && !(await validateProposalIds(linkedSuggestionIds ?? [],id))) return Response.json({error:'A linked proposal is not eligible or already belongs to another ballot.'},{status:409});
   const metaOk = await updatePollFormMetadata(id, {
     title: title.trim(),
     description: description ?? null,

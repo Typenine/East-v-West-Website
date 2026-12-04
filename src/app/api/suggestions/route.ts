@@ -24,6 +24,9 @@ import {
   getSuggestionArchiveMap,
 } from '@/server/db/queries';
 import { requireTeamUser } from '@/lib/server/session';
+import { getDb } from '@/server/db/client';
+import { rowsFromExecute } from '@/server/db/execute-rows';
+import { sql } from 'drizzle-orm';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -35,6 +38,7 @@ export type Suggestion = {
   category?: string;
   createdAt: string;
   ballotAddedAt?: string;
+  ballotForced?: boolean;
   status?: 'draft' | 'open' | 'accepted' | 'rejected';
   resolvedAt?: string;
   sponsorTeam?: string;
@@ -262,6 +266,11 @@ export async function GET(request: NextRequest) {
         if (Object.keys(pmap).length > 0) items = items.map((it) => ({ ...it, proposerTeam: it.proposerTeam || pmap[it.id] }));
         if (Object.keys(vmap).length > 0) items = items.map((it) => ({ ...it, vague: it.vague ?? vmap[it.id] }));
       } catch {}
+      try {
+        const forced = rowsFromExecute(await getDb().execute(sql`SELECT id::text AS id FROM suggestions WHERE COALESCE(ballot_forced,0)=1 AND archived_at IS NULL`));
+        const ids = new Set(forced.map(row=>String(row.id)));
+        items = items.map(item=>({...item,ballotForced:ids.has(item.id)}));
+      } catch { /* Preserve the established suggestions API fallback. */ }
       return Response.json(forViewer(items));
     }
   } catch {}
