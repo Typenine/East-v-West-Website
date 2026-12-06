@@ -1874,10 +1874,10 @@ export async function handleGetCommissionerOps() {
   const checklist: string[] = [];
 
   // Date-based
-  const tradeDeadlineSoon = dateReminders.find((d) => d.event.includes('Trade Deadline') && d.daysAway <= 14);
-  const draftSoon = dateReminders.find((d) => d.event.includes('Draft') && d.daysAway <= 30);
-  const playoffsSoon = dateReminders.find((d) => d.event.includes('Playoffs') && d.daysAway <= 14);
-  if (tradeDeadlineSoon) checklist.push(`Remind managers: Trade Deadline is ${tradeDeadlineSoon.daysAway <= 0 ? 'TODAY / PAST' : `in ${tradeDeadlineSoon.daysAway} days`} (${tradeDeadlineSoon.date})`);
+  const tradeDeadlineSoon = dateReminders.find((d) => d.event.includes('Trade Deadline') && d.daysAway >= 0 && d.daysAway <= 14);
+  const draftSoon = dateReminders.find((d) => d.event.includes('Draft') && d.daysAway >= 0 && d.daysAway <= 30);
+  const playoffsSoon = dateReminders.find((d) => d.event.includes('Playoffs') && d.daysAway >= 0 && d.daysAway <= 14);
+  if (tradeDeadlineSoon) checklist.push(`Remind managers: Trade Deadline is ${tradeDeadlineSoon.daysAway === 0 ? 'TODAY' : `in ${tradeDeadlineSoon.daysAway} days`} (${tradeDeadlineSoon.date})`);
   if (draftSoon) checklist.push(`Draft approaching in ${draftSoon.daysAway} days — confirm host city, payment status, travel details`);
   if (playoffsSoon) checklist.push(`Playoffs start in ${playoffsSoon.daysAway} days — review seeding and bracket`);
 
@@ -1888,7 +1888,7 @@ export async function handleGetCommissionerOps() {
 
   // Always-present items
   checklist.push(`Verify all ${teams.length} teams have submitted lineups before Week ${week} kickoff`);
-  checklist.push('Confirm any pending trades are reviewed before the deadline');
+  if (tradeDeadlineSoon) checklist.push('Confirm pending trades were accepted before the deadline and reviewed under the rulebook');
   checklist.push('Check Sleeper for any unresolved disputes or messages');
   if (seasonType === 'post') checklist.push('Post-season: confirm playoff bracket is correct and tiebreakers applied');
 
@@ -1898,7 +1898,7 @@ export async function handleGetCommissionerOps() {
   if (tradeDeadlineSoon) {
     ownerMessages.push({
       subject: `Trade Deadline Reminder — ${tradeDeadlineSoon.date}`,
-      body: `Hey everyone! Just a reminder that the East v. West trade deadline is ${tradeDeadlineSoon.date}. All trades must be proposed and accepted on Sleeper before this time. No trades will be processed after the deadline. Make your moves now! — Commissioner`,
+      body: `Hey everyone! Just a reminder that the East v. West trade deadline is ${tradeDeadlineSoon.date}. All trades must be proposed and accepted on Sleeper before this time. Trades accepted before the deadline remain eligible for commissioner review under the rulebook. Make your moves before the deadline! — Commissioner`,
     });
   }
 
