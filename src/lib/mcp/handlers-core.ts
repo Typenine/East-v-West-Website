@@ -1712,7 +1712,7 @@ export async function handleGetCommissionerOps() {
 
   for (const { label, date } of importantDateEntries) {
     const msAway = date.getTime() - now.getTime();
-    const daysAway = Math.round(msAway / (1000 * 60 * 60 * 24));
+    const daysAway = msAway < 0 ? Math.floor(msAway / (1000 * 60 * 60 * 24)) : Math.round(msAway / (1000 * 60 * 60 * 24));
     if (daysAway > -7 && daysAway <= 60) { // show past 7 days through next 60 days
       dateReminders.push({
         event: label,
