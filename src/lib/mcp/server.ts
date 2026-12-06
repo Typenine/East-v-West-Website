@@ -22,7 +22,7 @@ function versionToolDescriptor(tool: (typeof MCP_TOOLS)[number]) {
   return versionedMeta ? { ...tool, _meta: versionedMeta } : tool;
 }
 
-export async function handleMcpPost(request: Request, identity: ServerIdentity, execute: ToolExecutor = dispatchTool) {
+export async function handleMcpPost(request: Request, identity: ServerIdentity, execute: ToolExecutor = dispatchTool, tools: readonly (typeof MCP_TOOLS)[number][] = MCP_TOOLS) {
   let body: { id?: string | number | null; method?: string; params?: unknown };
   try { body = await request.json(); } catch { return err(null, -32700, 'Parse error: invalid JSON'); }
   const { id = null, method, params } = body;
@@ -32,7 +32,7 @@ export async function handleMcpPost(request: Request, identity: ServerIdentity, 
     protocolVersion: '2025-03-26', capabilities: { tools: {}, resources: {} }, serverInfo: identity,
   });
   if (method === 'notifications/initialized') return new NextResponse(null, { status: 204 });
-  if (method === 'tools/list') return ok(id, { tools: MCP_TOOLS.map((tool) => versionToolDescriptor(tool)) });
+  if (method === 'tools/list') return ok(id, { tools: tools.map((tool) => versionToolDescriptor(tool)) });
   if (method === 'resources/list') return ok(id, { resources: WIDGET_ENTRIES.map((w) => w.resource) });
   if (method === 'resources/read') {
     const uri = ((params ?? {}) as { uri?: string }).uri;
@@ -48,6 +48,7 @@ export async function handleMcpPost(request: Request, identity: ServerIdentity, 
   if (method === 'tools/call') {
     const call = (params ?? {}) as { name?: string; arguments?: ToolInput };
     if (!call.name) return err(id, -32602, 'Invalid params: missing tool name');
+    if (tools !== MCP_TOOLS && !tools.some((tool) => tool.name === call.name)) return err(id, -32602, 'Unknown tool');
     try {
       const result = await execute(call.name, call.arguments ?? {});
       const resultMeta = withVersionedWidgetMeta(result._meta);

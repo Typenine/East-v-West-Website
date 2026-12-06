@@ -4,6 +4,7 @@ import {
   classifyPublishedClaim,
   hasExplicitPrediction,
   reconcilePublishedClaim,
+  type HistoricalQualityEntry,
 } from '../published-claim-quality';
 import { synthesizePublishedIntelligence } from '../editorial-memory';
 
@@ -40,7 +41,7 @@ describe('published claim classification', () => {
 
   it('removes extraction markers but preserves original words and classification', () => {
     const raw = '[[TEAM:Belleview Badgers]] [[SECTION:LEAGUE PULSE]] I am not going to reward that lineup.';
-    const old = { id: 'receipt-1', claim: raw, claimType: 'prediction' as const };
+    const old: HistoricalQualityEntry & { id: string } = { id: 'receipt-1', claim: raw, claimType: 'prediction' };
     const cleaned = reconcilePublishedClaim(old);
     expect(cleaned.claim).toBe('I am not going to reward that lineup.');
     expect(cleaned.claimType).toBe('evaluation');
