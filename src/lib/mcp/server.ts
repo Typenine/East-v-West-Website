@@ -48,7 +48,7 @@ export async function handleMcpPost(request: Request, identity: ServerIdentity, 
   if (method === 'tools/call') {
     const call = (params ?? {}) as { name?: string; arguments?: ToolInput };
     if (!call.name) return err(id, -32602, 'Invalid params: missing tool name');
-    if (!tools.some((tool) => tool.name === call.name)) return err(id, -32602, 'Unknown tool');
+    if (tools !== MCP_TOOLS && !tools.some((tool) => tool.name === call.name)) return err(id, -32602, 'Unknown tool');
     try {
       const result = await execute(call.name, call.arguments ?? {});
       const resultMeta = withVersionedWidgetMeta(result._meta);
