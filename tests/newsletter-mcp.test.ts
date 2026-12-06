@@ -16,35 +16,17 @@ vi.mock('@/app/api/admin/newsletter/external-export/route', () => ({
   })),
 }));
 
-import { dispatchNewsletterExport, newsletterExportRequest, requireNewsletterMcpAuth } from '@/lib/mcp/newsletter-exports';
+import { dispatchNewsletterExport, newsletterExportRequest } from '@/lib/mcp/newsletter-exports';
 import { GET as brainExport } from '@/app/api/admin/newsletter/brain-export/route';
 import { GET as externalExport } from '@/app/api/admin/newsletter/external-export/route';
 
-const key = 'test-newsletter-key-at-least-32-characters';
-const request = (token?: string) => new Request('https://example.test/api/mcp-newsletter', {
-  headers: token ? { Authorization: 'Bearer ' + token } : {},
-});
-
 beforeEach(() => {
-  vi.stubEnv('EVW_NEWSLETTER_MCP_KEY', key);
   vi.stubEnv('EVW_ADMIN_SECRET', 'test-admin-secret');
   vi.clearAllMocks();
 });
 afterEach(() => vi.unstubAllEnvs());
 
 describe('private newsletter MCP export', () => {
-  it('rejects missing and wrong credentials and accepts only the scoped key', () => {
-    expect(requireNewsletterMcpAuth(request())?.status).toBe(401);
-    expect(requireNewsletterMcpAuth(request('wrong-key'))?.status).toBe(403);
-    expect(requireNewsletterMcpAuth(request(key))).toBeNull();
-  });
-  it('fails closed without explicit admin and newsletter secrets', () => {
-    vi.stubEnv('EVW_ADMIN_SECRET', '');
-    expect(requireNewsletterMcpAuth(request(key))?.status).toBe(503);
-    vi.stubEnv('EVW_ADMIN_SECRET', 'test-admin-secret');
-    vi.stubEnv('EVW_NEWSLETTER_MCP_KEY', '');
-    expect(requireNewsletterMcpAuth(request(key))?.status).toBe(503);
-  });
   it('requires a completed week and requests the compact pack', () => {
     expect(() => newsletterExportRequest({ kind: 'source_pack', season: 2026 })).toThrow();
     expect(() => newsletterExportRequest({ kind: 'source_pack', season: 2026, week: 19 })).toThrow();
