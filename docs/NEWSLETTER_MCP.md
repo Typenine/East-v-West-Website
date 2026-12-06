@@ -4,10 +4,21 @@ The existing public East v. West MCP endpoint stays public and does **not** expo
 
 ## Setup (one time)
 
-- Configure a new random secret of at least 32 characters as `EVW_NEWSLETTER_MCP_KEY` in the Vercel production environment. Do not reuse the existing general MCP key or admin PIN.
-- Ensure `EVW_ADMIN_SECRET` is explicitly configured. The private endpoint deliberately fails closed rather than using the legacy default admin PIN.
-- Deploy and verify `POST /api/mcp-newsletter` with the header `Authorization: Bearer <EVW_NEWSLETTER_MCP_KEY>`. Never place the key in a URL, prompt, committed file, or shared message.
-- Connect this private endpoint only using a client that supports secure bearer authentication. If Dot or ChatGPT's custom connector UI does not support this auth mechanism, use its authenticated browser and the existing Writing Room admin export page instead. Do not make the exports public as a workaround.
+ChatGPT's custom MCP connector UI supports OAuth, not a manually supplied API key. Use a standards-compliant OAuth authorization server supporting Authorization Code + PKCE (S256), ChatGPT's registered redirect URI, an MCP resource/audience, and refresh tokens for unattended access. Do not expose private exports through the public endpoint.
+
+Configure the OAuth provider to issue RS256 access tokens for the exact protected resource, with `newsletter:read` scope, and grant access only to the owner's identity. Configure the provider's discovery and client registration (CIMD, DCR, or a predefined client) according to OpenAI's MCP authentication documentation.
+
+In the Vercel production project set:
+
+- `EVW_NEWSLETTER_OAUTH_ISSUER`: exact issuer from the provider's discovery metadata.
+- `EVW_NEWSLETTER_OAUTH_JWKS_URL`: trusted HTTPS signing-key endpoint published by that issuer.
+- `EVW_NEWSLETTER_OAUTH_RESOURCE`: canonical HTTPS MCP URL, including `/api/mcp-newsletter`.
+- `EVW_NEWSLETTER_OAUTH_SUBJECT`: exact allowed owner's subject in the access token (not an email guess).
+- `EVW_ADMIN_SECRET`: explicitly configured existing admin secret.
+
+No separate static API key is required or accepted. The MCP resource endpoint fails closed until all five settings exist. It validates signature, issuer, audience, owner subject, expiry, and scope on every call. The authorization server is a separate required component; this repository does not issue OAuth tokens. An unconfigured or unverified OAuth provider is a release blocker for Atlas.
+
+After deployment, configure the ChatGPT custom connector using the canonical private URL and OAuth, authenticate as the approved user, then test all four exports and confirm the public endpoint cannot call the private tool. Verify that refresh-token access works before scheduling recurring work. Never paste credentials into a conversation or commit them. If OAuth cannot be connected, use the existing authenticated browser export instead.
 
 The endpoint implements the standard MCP handshake and tools/list. It exposes exactly one read-only tool, `get_newsletter_export`.
 
@@ -26,7 +37,7 @@ Example MCP call arguments for a completed Week 13 recap:
 {"name":"get_newsletter_export","arguments":{"kind":"source_pack","season":2026,"week":13,"episodeType":"regular"}}
 ```
 
-Run the targeted tests before release: `npx vitest run tests/newsletter-mcp.test.ts` and `npm run typecheck`.
+Run the targeted tests before release: `npx vitest run tests/newsletter-mcp.test.ts tests/newsletter-oauth.test.ts` and `npm run typecheck`.
 
 ## Recurring production
 
