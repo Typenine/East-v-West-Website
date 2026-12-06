@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { handleMcpPost } from '@/lib/mcp/server';
-import { dispatchNewsletterExport, NEWSLETTER_MCP_TOOLS, requireNewsletterMcpAuth } from '@/lib/mcp/newsletter-exports';
+import { dispatchNewsletterExport, NEWSLETTER_MCP_TOOLS } from '@/lib/mcp/newsletter-exports';
+
+import { requireNewsletterOAuth } from '@/lib/mcp/newsletter-oauth';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -13,7 +15,7 @@ const identity = {
 };
 
 export async function POST(request: Request) {
-  const authError = requireNewsletterMcpAuth(request);
+  const authError = await requireNewsletterOAuth(request);
   if (authError) return authError;
   const response = await handleMcpPost(request, identity, dispatchNewsletterExport, NEWSLETTER_MCP_TOOLS);
   response.headers.set('Cache-Control', 'private, no-store');
@@ -22,7 +24,7 @@ export async function POST(request: Request) {
 }
 
 export async function GET(request: Request) {
-  const authError = requireNewsletterMcpAuth(request);
+  const authError = await requireNewsletterOAuth(request);
   if (authError) return authError;
   return NextResponse.json({ ...identity, tools: NEWSLETTER_MCP_TOOLS.map(tool => tool.name) }, {
     headers: { 'Cache-Control': 'private, no-store', 'Vary': 'Authorization' },
