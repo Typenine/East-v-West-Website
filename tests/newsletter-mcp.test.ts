@@ -6,12 +6,12 @@ vi.mock('@/lib/mcp/handlers', () => ({
   },
 }));
 vi.mock('@/app/api/admin/newsletter/brain-export/route', () => ({
-  GET: vi.fn(async (request) => new Response('# Active Brain', {
+  GET: vi.fn(async (_request: unknown) => new Response('# Active Brain', {
     headers: { 'Content-Type': 'text/markdown', 'Content-Disposition': 'attachment; filename="active.md"' },
   })),
 }));
 vi.mock('@/app/api/admin/newsletter/external-export/route', () => ({
-  GET: vi.fn(async (request) => new Response('{"request":{"week":13}}', {
+  GET: vi.fn(async (_request: unknown) => new Response('{"request":{"week":13}}', {
     headers: { 'Content-Type': 'application/json', 'Content-Disposition': 'attachment; filename="pack.json"' },
   })),
 }));
