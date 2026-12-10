@@ -152,6 +152,7 @@ export default function DraftContent() {
   };
 
   useEffect(() => {
+    if(activeOuterTab!=='past')return;
     const leagueId = getLeagueIdForSeason(selectedYear);
 
     if (!leagueId) {
@@ -251,7 +252,7 @@ export default function DraftContent() {
 
     load();
     return () => { cancelled = true; };
-  }, [selectedYear]);
+  }, [selectedYear,activeOuterTab]);
 
   return (
     <div className="container mx-auto px-4 py-8">

@@ -39,7 +39,7 @@ export async function POST(req:NextRequest){
         COALESCE(team_prospect_draftboard_state.data->'boards','{}'::jsonb)||
         jsonb_build_object(${year}::text,jsonb_build_object('revision',${revision}::text,'data',
           COALESCE(team_prospect_draftboard_state.data->'boards'->${year}::text->'data',
-            CASE WHEN (${year}='2027' AND team_prospect_draftboard_state.data->>'boardVersion' LIKE '2027-%') OR (${year}='2026' AND NOT team_prospect_draftboard_state.data ? 'boardVersion') THEN team_prospect_draftboard_state.data-'boards' ELSE '{}'::jsonb END)
+            CASE WHEN (${year}='2027' AND team_prospect_draftboard_state.data->>'boardVersion' LIKE '2027-%') OR (${year}='2026' AND NOT (team_prospect_draftboard_state.data ? 'boardVersion')) THEN team_prospect_draftboard_state.data-'boards' ELSE '{}'::jsonb END)
           ||${patch}::jsonb)),true)
     WHERE (team_prospect_draftboard_state.data->'boards'->${year}::text->>'revision') IS NOT DISTINCT FROM ${body.revision}::text
     RETURNING updated_at

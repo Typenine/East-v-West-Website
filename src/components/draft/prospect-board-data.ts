@@ -146,5 +146,5 @@ export function sortByPick<T extends { pick?: number }>(items: T[]) {
 const sortedPlayers = sortByPick(INITIAL_PLAYERS.map((p) => ({ ...p })));
 export const DEFAULT_PLAYERS = sortedPlayers.filter((p, idx) => idx < 114 || p.pos === 'DEF');
 
-import {baselineFor} from './prospect-research-data';
-export function draftPlayersForYear(year:number):BoardPlayer[]{if(year===2026)return DEFAULT_PLAYERS;return baselineFor(year).map((p,i)=>({id:p.id,name:p.name,pos:p.pos,college:p.college,team:'',pick:i+1,tier:i<5?1:i<15?2:i<30?3:i<50?4:5,s:[p.stats?('2026 season through '+p.stats.through):'Historical scouting baseline',p.statLine,p.fantasy]}));}
+import {baselineFor,metrics} from './prospect-research-data';
+export function draftPlayersForYear(year:number):BoardPlayer[]{if(year===2026)return DEFAULT_PLAYERS;return baselineFor(year).map((p,i)=>({id:p.id,name:p.name,pos:p.pos,college:p.college,team:'',pick:i+1,tier:i<5?1:i<15?2:i<30?3:i<50?4:5,s:[...(p.stats?['2026 through '+p.stats.through+': '+metrics(p).map(([k,v])=>k+' '+v).join(' · ')]:['Current stats not verified']),'Historical: '+p.statLine,p.fantasy]}));}

@@ -15,6 +15,7 @@ import DraftTradeAnimation, { type TradeAnimAsset } from '@/components/draft-ove
 import DraftInfoBarTicker from '@/components/draft-overlay/DraftInfoBarTicker';
 import RoundRecapOverlay from '@/components/draft-overlay/RoundRecapOverlay';
 import TeamProspectDraftboardCompact from '@/components/draft/TeamProspectDraftboardCompact';
+import {savedOrderFor} from '@/components/draft/prospect-research-data';
 import { draftPlayersForYear } from '@/components/draft/prospect-board-data';
 import EndOfRoundAnimation from '@/components/draft-overlay/EndOfRoundAnimation';
 import StartOfRoundAnimation from '@/components/draft-overlay/StartOfRoundAnimation';
@@ -397,38 +398,21 @@ export default function DraftRoomPage() {
     } catch {}
   }, [me?.claims?.team]);
 
-  // Fetch prospect board ranks once on mount — used in Pick tab to sort and annotate players.
-  // Builds two lookup maps (by prospect board ID and by lowercase name) for robust matching.
-  useEffect(() => {
-    if(!draft?.year)return;
-    const defaults=draftPlayersForYear(draft.year);
-    fetch('/api/team-prospect-draftboard?year='+draft.year, { cache: 'no-store' })
-      .then(r => r.ok ? r.json() : null)
-      .then(data => {
-        const orderIds: string[] = Array.isArray(data?.data?.orderIds) ? data.data.orderIds : [];
-        const playerById = Object.fromEntries(defaults.map(p => [p.id, p]));
-        const ranked: typeof defaults = [];
-        const usedIds = new Set<string>();
-        for (const id of orderIds) {
-          const p = playerById[id];
-          if (p && !usedIds.has(id)) { ranked.push(p); usedIds.add(id); }
-        }
-        // Append any board players not in saved order (new additions or first use)
-        for (const p of defaults) { if (!usedIds.has(p.id)) ranked.push(p); }
-        const posCount: Record<string, number> = {};
-        const byName: Record<string, { overall: number; posRank: number }> = {};
-        const byId:   Record<string, { overall: number; posRank: number }> = {};
-        ranked.forEach((p, idx) => {
-          posCount[p.pos] = (posCount[p.pos] || 0) + 1;
-          const entry = { overall: idx + 1, posRank: posCount[p.pos] };
-          byName[p.name.toLowerCase()] = entry;
-          byId[p.id] = entry;
-        });
-        setBoardRankByName(byName);
-        setBoardRankById(byId);
-      })
-      .catch(() => {});
-  }, [draft?.year]);
+  const applyRoomBoard=useCallback((data:Record<string,unknown>,year:number)=>{
+    const defaults=draftPlayersForYear(year),orderIds=savedOrderFor(year,data);
+    const playerById=Object.fromEntries(defaults.map(p=>[p.id,p]));
+    const ranked:typeof defaults=[];const used=new Set<string>();
+    for(const id of orderIds){if(playerById[id]&&!used.has(id)){ranked.push(playerById[id]);used.add(id);}}
+    for(const p of defaults){if(!used.has(p.id))ranked.push(p);}
+    const counts:Record<string,number>={},byName:Record<string,{overall:number;posRank:number}>={},byId:Record<string,{overall:number;posRank:number}>={};
+    ranked.forEach((p,i)=>{counts[p.pos]=(counts[p.pos]||0)+1;const entry={overall:i+1,posRank:counts[p.pos]};byName[p.name.toLowerCase()]=entry;byId[p.id]=entry;});
+    setBoardRankByName(byName);setBoardRankById(byId);
+  },[]);
+  useEffect(()=>{
+    if(!draft?.year||!me?.claims?.team)return;let cancelled=false;const year=draft.year;
+    fetch('/api/team-prospect-draftboard?year='+year,{cache:'no-store'}).then(r=>r.ok?r.json():null).then(body=>{if(!cancelled)applyRoomBoard(body?.data||{},year);}).catch(()=>{if(!cancelled)applyRoomBoard({},year);});
+    return()=>{cancelled=true;};
+  },[draft?.year,me?.claims?.team,applyRoomBoard]);
 
   // Fetch team roster — uses snapshot data (trade-accurate) when draftId + snapshot available,
   // falls back to Sleeper. Re-fetches when curOverall advances OR approved trade count changes.
@@ -1660,6 +1644,8 @@ export default function DraftRoomPage() {
                     <TeamProspectDraftboardCompact key={draft?.year||2027} year={draft?.year||2027}
                       availablePlayers={avail}
                       draftedPlayerIds={new Set(allPicks.map(p => p.playerId))}
+                      draftedPlayerNames={new Set(allPicks.map(p=>(p.playerName||'').trim().toLowerCase()).filter(Boolean))}
+                      onBoardSaved={(data)=>applyRoomBoard({...data,boardVersion:draft?.year===2027?'2027-regular-season-v8':draft?.year===2028?'2028-v1':''},draft?.year||2027)}
                       onAddToQueue={(player) => {
                         if (!queue.some(q => q.id === player.id)) {
                           syncQueue([...queue, { id: player.id, name: player.name, pos: player.pos, nfl: player.nfl }]);

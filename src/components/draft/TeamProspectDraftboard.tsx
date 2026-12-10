@@ -5,7 +5,7 @@ import { Check, ChevronDown, ChevronRight, ChevronUp, Columns3, Eye, EyeOff, Gri
 
 const BOARD_API_URL = '/api/team-prospect-draftboard';
 const BOARD_VERSION = '2027-regular-season-v8';
-const COMPATIBLE_BOARD_VERSIONS = new Set(['2027-regular-season-v1','2027-regular-season-v2','2027-regular-season-v3','2027-regular-season-v4','2027-regular-season-v5','2027-regular-season-v6', BOARD_VERSION]);
+const COMPATIBLE_BOARD_VERSIONS = new Set(['2027-regular-season-v1','2027-regular-season-v2','2027-regular-season-v3','2027-regular-season-v4','2027-regular-season-v5','2027-regular-season-v6','2027-regular-season-v7', BOARD_VERSION]);
 
 
 const FLAG_COLORS = {
@@ -15,7 +15,7 @@ const FLAG_COLORS = {
 };
 
 const POS_COLORS: Record<string, string> = { QB: '#b42318', RB: '#8a6b00', WR: '#175cd3', TE: '#067647' };
-import {type BoardPlayer,type ProspectTrend,baselineFor,rankedLimitFor,metrics,AS_OF,PREVIOUS_RANKED_IDS} from './prospect-research-data';
+import {type BoardPlayer,type ProspectTrend,baselineFor,rankedLimitFor,metrics,savedOrderFor} from './prospect-research-data';
 import ProspectResearch from './ProspectResearch';
 type BoardTier = { id: string; label: string; startRank: number; color?: string };
 type MoveLogEntry = { id: string; playerId: string; playerName: string; fromRank: number; toRank: number; at: number };
@@ -41,7 +41,7 @@ const DEFAULT_TIERS: BoardTier[] = [
   { id:'watchlist', label:'Watchlist', startRank:76, color:'#64748b' },
 ];
 
-function cloneTiers() { return DEFAULT_TIERS.map((tier) => ({ ...tier })); }
+function cloneTiers(year=2027) { return DEFAULT_TIERS.map((tier) => tier.id==='watchlist'?{...tier,startRank:rankedLimitFor(year)+1}:{...tier}).filter(t=>t.startRank<=baselineFor(year).length); }
 function normalizeTiers(tiers: BoardTier[]) {
   const used = new Set<number>();
   return tiers
@@ -49,8 +49,8 @@ function normalizeTiers(tiers: BoardTier[]) {
     .sort((a,b)=>a.startRank-b.startRank)
     .filter((tier) => { if(used.has(tier.startRank)) return false; used.add(tier.startRank); return true; });
 }
-function applySavedTiers(saved: SavedBoard | null) {
-  return saved?.tiers?.length ? normalizeTiers(saved.tiers) : cloneTiers();
+function applySavedTiers(saved: SavedBoard | null,year:number) {
+  return saved?.tiers?.length ? normalizeTiers(saved.tiers) : cloneTiers(year);
 }
 function getTierForRank(tiers: BoardTier[], rank: number) {
   const sorted=normalizeTiers(tiers);
@@ -62,11 +62,11 @@ function cloneInitial(year:number) { return baselineFor(year).map((p) => ({ ...p
 function applySavedBoard(saved: SavedBoard | null,year:number): BoardPlayer[] {
   let players = cloneInitial(year);
   if (!saved) return players;
-  const oldBaseline = year===2027 && saved.boardVersion!=='2027-regular-season-v8' && PREVIOUS_RANKED_IDS.every((id,i)=>saved.orderIds?.[i]===id);
-  const canUseSavedOrder = !oldBaseline && (!!saved.boardVersion && COMPATIBLE_BOARD_VERSIONS.has(saved.boardVersion) || year===2028 && saved.boardVersion==='2028-v1');
-  if (canUseSavedOrder && Array.isArray(saved.orderIds)) {
+  const order=savedOrderFor(year,saved);
+  const canUseSavedOrder=order.length>0&&(year===2027?!!saved.boardVersion&&COMPATIBLE_BOARD_VERSIONS.has(saved.boardVersion):saved.boardVersion==='2028-v1');
+  if (canUseSavedOrder) {
     const byId = new Map(players.map((p) => [p.id,p]));
-    const ordered = [...new Set(saved.orderIds)].map((id) => byId.get(String(id))).filter(Boolean) as BoardPlayer[];
+    const ordered = order.map((id) => byId.get(String(id))).filter(Boolean) as BoardPlayer[];
     const seen = new Set(ordered.map((p) => p.id));
     players = [...ordered, ...players.filter((p) => !seen.has(p.id))];
   }
@@ -120,9 +120,9 @@ function PersonalBoard({year,onDirty}:{year:number;onDirty:(dirty:boolean)=>void
   const [expandedId,setExpandedId] = useState<string|null>(null);
   const [search,setSearch] = useState('');
   const [position,setPosition] = useState('ALL');
-  const [poolView,setPoolView] = useState<'ranked'|'watchlist'|'all'>('ranked');
+  const [poolView,setPoolView] = useState<'ranked'|'watchlist'|'all'|'new'>('ranked');
   const [hideNoFit,setHideNoFit] = useState(false);
-  const [tiers,setTiers] = useState<BoardTier[]>(()=>cloneTiers().filter(t=>t.startRank<=total));
+  const [tiers,setTiers] = useState<BoardTier[]>(()=>cloneTiers(year));
   const [collapsedTierIds,setCollapsedTierIds] = useState<string[]>([]);
   const [sortMode,setSortMode] = useState<'board'|'position'>('board');
   const [compareIds,setCompareIds] = useState<string[]>([]);
@@ -130,7 +130,7 @@ function PersonalBoard({year,onDirty}:{year:number;onDirty:(dirty:boolean)=>void
   const [showChangeLog,setShowChangeLog] = useState(false);
   const [showTierEditor,setShowTierEditor] = useState(false);
   const [draggedId,setDraggedId] = useState<string|null>(null);
-  const savedRef=useRef(''); const revisionRef=useRef<string|null>(null); const [loadFailed,setLoadFailed]=useState(false); const [saving,setSaving]=useState(false);
+  const savedRef=useRef(''); const revisionRef=useRef<string|null>(null); const [loadFailed,setLoadFailed]=useState(false); const [saving,setSaving]=useState(false); const [saveBlocked,setSaveBlocked]=useState(false);
   const moveSettleRef = useRef<ReturnType<typeof setTimeout>|null>(null);
   const pendingMoveRef = useRef<{playerId:string;playerName:string;fromRank:number;toRank:number;beforeOrder:string[]}|null>(null);
   const undoStackRef = useRef<string[][]>([]);
@@ -140,7 +140,7 @@ function PersonalBoard({year,onDirty}:{year:number;onDirty:(dirty:boolean)=>void
     (async()=>{try{
       const r=await fetch(BOARD_API_URL+'?year='+year,{cache:'no-store'});if(!r.ok)throw Error('load failed');
       const body=await r.json(),saved=(body?.data||null) as SavedBoard|null;if(cancelled)return;
-      const next=applySavedBoard(saved,year),nextTiers=applySavedTiers(saved).filter(t=>t.startRank<=total),log=(saved?.changeLog||[]).slice(0,20);
+      const next=applySavedBoard(saved,year),nextTiers=applySavedTiers(saved,year).filter(t=>t.startRank<=total),log=(saved?.changeLog||[]).slice(0,20);
       setPlayers(next);setTiers(nextTiers);setChangeLog(log);revisionRef.current=body.revision??null;
       savedRef.current=JSON.stringify(serialize(next,nextTiers,log,year));
       try{setCollapsedTierIds(JSON.parse(sessionStorage.getItem('evw-prospect-collapsed-'+year)||'[]'));}catch{}
@@ -155,11 +155,12 @@ function PersonalBoard({year,onDirty}:{year:number;onDirty:(dirty:boolean)=>void
   useEffect(()=>{if(!dirty)return;const handler=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',handler);return()=>window.removeEventListener('beforeunload',handler);},[dirty]);
   async function saveBoard(){
     if(!dirty||saving||loadFailed)return;setSaving(true);setSaveStatus('Saving…');
-    try{const r=await fetch(BOARD_API_URL+'?year='+year,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:JSON.parse(serialized),revision:revisionRef.current})});if(!r.ok){setSaveStatus(r.status===409?'Board changed elsewhere; reload before saving':'Save failed; retry');return;}const body=await r.json();revisionRef.current=body.revision;savedRef.current=serialized;setSaveStatus('Saved');}catch{setSaveStatus('Save failed; retry');}finally{setSaving(false);}
+    try{const r=await fetch(BOARD_API_URL+'?year='+year,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:JSON.parse(serialized),revision:revisionRef.current})});if(!r.ok){setSaveBlocked(true);setSaveStatus(r.status===409?'Board changed elsewhere; reload before saving':'Save failed; retry');return;}const body=await r.json();revisionRef.current=body.revision;savedRef.current=serialized;setSaveBlocked(false);setSaveStatus('Saved');}catch{setSaveBlocked(true);setSaveStatus('Save failed; retry');}finally{setSaving(false);}
   }
+  useEffect(()=>{if(!dirty||saving||saveBlocked)return;const t=setTimeout(()=>void saveBoard(),2500);return()=>clearTimeout(t);},[dirty,serialized,saving,saveBlocked]);
   const rankById=useMemo(()=>new Map(players.map((p,i)=>[p.id,i+1])),[players]);
   const positionRankById=useMemo(()=>{ const counts:Record<string,number>={}; return new Map(players.map((p)=>{ counts[p.pos]=(counts[p.pos]||0)+1; return [p.id,counts[p.pos]] as const; })); },[players]);
-  const filtered=useMemo(()=>{ const q=search.trim().toLowerCase(); let next=players.filter((p,idx)=>{ if(poolView==='ranked'&&idx>=RANKED_LIMIT) return false; if(poolView==='watchlist'&&idx<RANKED_LIMIT) return false; if(hideNoFit&&p.noFit) return false; if(position!=='ALL'&&p.pos!==position) return false; return !q || (`${p.name} ${p.college} ${p.pos}`).toLowerCase().includes(q); }); if(sortMode==='position'&&position==='ALL'){ const posOrder:Record<string,number>={QB:0,RB:1,WR:2,TE:3}; next=[...next].sort((a,b)=>(posOrder[a.pos]-posOrder[b.pos])||((positionRankById.get(a.id)||0)-(positionRankById.get(b.id)||0))); } return next; },[players,position,poolView,search,hideNoFit,sortMode,collapsedTierIds,tiers,positionRankById]);
+  const filtered=useMemo(()=>{ const q=search.trim().toLowerCase(); let next=players.filter((p,idx)=>{ if(poolView==='ranked'&&idx>=RANKED_LIMIT&&!q) return false; if(poolView==='watchlist'&&idx<RANKED_LIMIT&&!q) return false; if(poolView==='new'&&p.previousRank!==undefined) return false; if(hideNoFit&&p.noFit) return false; if(position!=='ALL'&&p.pos!==position) return false; return !q || (`${p.name} ${p.college} ${p.pos}`).toLowerCase().includes(q); }); if(sortMode==='position'&&position==='ALL'){ const posOrder:Record<string,number>={QB:0,RB:1,WR:2,TE:3}; next=[...next].sort((a,b)=>(posOrder[a.pos]-posOrder[b.pos])||((positionRankById.get(a.id)||0)-(positionRankById.get(b.id)||0))); } return next; },[players,position,poolView,search,hideNoFit,sortMode,collapsedTierIds,tiers,positionRankById]);
 
   const flushPendingMove=()=>{ const pending=pendingMoveRef.current; if(!pending) return; if(moveSettleRef.current) clearTimeout(moveSettleRef.current); moveSettleRef.current=null; pendingMoveRef.current=null; if(pending.fromRank===pending.toRank) return; undoStackRef.current=[...undoStackRef.current.slice(-9),pending.beforeOrder]; const now=Date.now(); setChangeLog((current)=>[{id:pending.playerId+'-'+now,playerId:pending.playerId,playerName:pending.playerName,fromRank:pending.fromRank,toRank:pending.toRank,at:now},...current].slice(0,20)); };
   const queueMove=(player:BoardPlayer,fromRank:number,toRank:number,beforeOrder:string[])=>{ const existing=pendingMoveRef.current; if(existing&&existing.playerId!==player.id) flushPendingMove(); if(!pendingMoveRef.current) pendingMoveRef.current={playerId:player.id,playerName:player.name,fromRank,toRank,beforeOrder}; else pendingMoveRef.current={...pendingMoveRef.current,toRank}; if(moveSettleRef.current) clearTimeout(moveSettleRef.current); moveSettleRef.current=setTimeout(flushPendingMove,900); };
@@ -173,19 +174,20 @@ function PersonalBoard({year,onDirty}:{year:number;onDirty:(dirty:boolean)=>void
   const tierForRank=(rank:number)=>getTierForRank(tiers,rank);
   const toggleTierCollapsed=(id:string)=>setCollapsedTierIds((current)=>current.includes(id)?current.filter((x)=>x!==id):[...current,id]);
   const setFlag=(id:string,flag:'target'|'unlikely'|'noFit')=>setPlayers((current)=>current.map((p)=>{ if(p.id!==id) return p; const v=!p[flag]; return {...p,target:flag==='target'?v:false,unlikely:flag==='unlikely'?v:false,noFit:flag==='noFit'?v:false}; }));
-  const reset=()=>{ if(!window.confirm('Reset your personal rankings, tiers, flags and notes to the current EvW baseline?')) return; setPlayers(cloneInitial(year)); setTiers(cloneTiers().filter(t=>t.startRank<=total)); setCollapsedTierIds([]); setCompareIds([]); setChangeLog([]); undoStackRef.current=[]; pendingMoveRef.current=null; setExpandedId(null); };
+  const applyBaselineOrder=()=>{if(!window.confirm('Use the latest EvW ranking order? Your notes, flags and tiers will be kept.'))return;const map=new Map(players.map(p=>[p.id,p]));undoStackRef.current.push(players.map(p=>p.id));setPlayers(baselineFor(year).map(p=>map.get(p.id)||p));};
+  const reset=()=>{ if(!window.confirm('Reset your personal rankings, tiers, flags and notes to the current EvW baseline?')) return; setPlayers(cloneInitial(year)); setTiers(cloneTiers(year)); setCollapsedTierIds([]); setCompareIds([]); setChangeLog([]); undoStackRef.current=[]; pendingMoveRef.current=null; setExpandedId(null); };
 
   if(loading) return <div className="rounded-xl border border-[var(--border)] p-8 text-center text-sm text-[var(--muted)]">Loading personal prospect board...</div>;
 
   return <div className="space-y-4">
     <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-soft)] sm:p-5">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-        <div><div className="text-[10px] font-black uppercase tracking-[0.2em] text-[var(--accent)]">East v. West · Superflex</div><h2 className="mt-1 text-2xl font-black">{year} Personal Prospect Board</h2><p className="mt-2 max-w-3xl text-sm leading-relaxed text-[var(--muted)]">Rank all {total} prospects your way. Type a rank, drag a player, or use the arrows. Use Save changes before leaving this view. Scouting profiles are confidence-labeled so deeper names are not presented with false precision.</p></div>
-        <div className="flex flex-wrap items-center gap-2"><button disabled={!dirty||saving||loadFailed} onClick={saveBoard} type="button" className="rounded-lg border border-[var(--accent)] px-3 py-2 text-xs font-bold disabled:opacity-40">{saving?'Saving…':dirty?'Save changes':'Saved board'}</button>{saveStatus?<span className="text-xs text-[var(--muted)]"><Save className="mr-1 inline h-3.5 w-3.5" />{saveStatus}</span>:null}<span className="rounded-full border border-[var(--border)] px-2.5 py-1 text-xs font-bold text-[var(--muted)]">{RANKED_LIMIT} ranked · {Math.max(0,players.length-RANKED_LIMIT)} watchlist</span><button type="button" onClick={undoLastMove} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-bold text-[var(--text)] hover:border-[var(--accent)]"><Undo2 className="h-3.5 w-3.5"/> Undo</button><button type="button" onClick={()=>setShowChangeLog((v)=>!v)} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-bold text-[var(--text)] hover:border-[var(--accent)]"><History className="h-3.5 w-3.5"/> Changes {changeLog.length?`(${changeLog.length})`:''}</button><button type="button" onClick={reset} className="inline-flex items-center gap-2 rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-bold hover:bg-white/5"><RotateCcw className="h-3.5 w-3.5" /> Reset</button></div>
+        <div><div className="text-[10px] font-black uppercase tracking-[0.2em] text-[var(--accent)]">East v. West · Superflex</div><h2 className="mt-1 text-2xl font-black">{year} Personal Prospect Board</h2><p className="mt-2 max-w-3xl text-sm leading-relaxed text-[var(--muted)]">Rank all {total} prospects your way. Type a rank, drag a player, or use the arrows. Changes sync after you finish editing; Save changes syncs immediately. Scouting profiles are confidence-labeled so deeper names are not presented with false precision.</p></div>
+        <div className="flex flex-wrap items-center gap-2"><button disabled={!dirty||saving||loadFailed} onClick={saveBoard} type="button" className="rounded-lg border border-[var(--accent)] px-3 py-2 text-xs font-bold disabled:opacity-40">{loadFailed?'Not loaded':saving?'Saving…':dirty?'Save changes':'Saved board'}</button>{saveStatus?<span className="text-xs text-[var(--muted)]"><Save className="mr-1 inline h-3.5 w-3.5" />{saveStatus}</span>:null}<span className="rounded-full border border-[var(--border)] px-2.5 py-1 text-xs font-bold text-[var(--muted)]">{RANKED_LIMIT} ranked · {Math.max(0,players.length-RANKED_LIMIT)} watchlist</span><button type="button" onClick={undoLastMove} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-bold text-[var(--text)] hover:border-[var(--accent)]"><Undo2 className="h-3.5 w-3.5"/> Undo</button><button type="button" onClick={()=>setShowChangeLog((v)=>!v)} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-bold text-[var(--text)] hover:border-[var(--accent)]"><History className="h-3.5 w-3.5"/> Changes {changeLog.length?`(${changeLog.length})`:''}</button><button type="button" onClick={applyBaselineOrder} className="rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-bold">Adopt EvW order</button><button type="button" onClick={reset} className="inline-flex items-center gap-2 rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-bold hover:bg-white/5"><RotateCcw className="h-3.5 w-3.5" /> Reset</button></div>
       </div>
       <div className="mt-5 flex flex-col gap-3">
         <div className="flex flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-strong)] p-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex gap-1 overflow-x-auto">{([['ranked','Top '+RANKED_LIMIT],['watchlist','Watchlist'],['all','All '+total]] as const).map(([value,label])=><button key={value} type="button" onClick={()=>setPoolView(value)} className="whitespace-nowrap rounded-lg border px-3 py-2 text-xs font-black transition" style={poolView===value?{borderColor:'var(--accent)',background:'color-mix(in srgb, var(--accent) 10%, var(--surface))',color:'var(--accent)'}:{borderColor:'transparent',color:'var(--muted)'}}>{label}</button>)}</div>
+          <div className="flex gap-1 overflow-x-auto">{([['ranked','Top '+RANKED_LIMIT],['watchlist','Watchlist'],['all','All '+total],...(year===2027?[['new','New / unranked'] as const]:[])] as const).map(([value,label])=><button key={value} type="button" onClick={()=>setPoolView(value)} className="whitespace-nowrap rounded-lg border px-3 py-2 text-xs font-black transition" style={poolView===value?{borderColor:'var(--accent)',background:'color-mix(in srgb, var(--accent) 10%, var(--surface))',color:'var(--accent)'}:{borderColor:'transparent',color:'var(--muted)'}}>{label}</button>)}</div>
           <div className="flex flex-wrap gap-1"><button type="button" onClick={()=>setSortMode((v)=>v==='board'?'position':'board')} className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-black text-[var(--text)] shadow-sm hover:border-[var(--accent)]">{sortMode==='board'?'Group by position':'Board order'}</button><button type="button" onClick={()=>setShowTierEditor((v)=>!v)} className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-black text-[var(--text)] shadow-sm hover:border-[var(--accent)]">{showTierEditor?'Done editing tiers':'Manage tiers'}</button></div>
         </div>{showTierEditor?<div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-soft)]"><div className="mb-2 flex items-center justify-between"><div><div className="text-xs font-black uppercase tracking-wide text-[var(--accent)]">Your tiers</div><div className="text-[11px] text-[var(--muted)]">Each tier begins at the rank you enter. Moving a player automatically places them into the correct tier.</div></div><button type="button" onClick={addTier} className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface-strong)] px-2.5 py-1.5 text-xs font-bold text-[var(--text)] hover:border-[var(--accent)]"><Plus className="h-3.5 w-3.5"/> Add tier</button></div><div className="space-y-2">{normalizeTiers(tiers).map((tier)=><div key={tier.id} className="grid grid-cols-[64px_42px_minmax(0,1fr)_36px] items-center gap-2"><input type="number" min={1} max={total} value={tier.startRank} onChange={(e)=>updateTier(tier.id,{startRank:Number(e.target.value)})} className="rounded-lg border border-[var(--border)] bg-[var(--surface-strong)] px-2 py-1.5 text-xs text-[var(--text)] outline-none focus:border-[var(--accent)]"/><input type="color" value={tier.color||'#64748b'} onChange={(e)=>updateTier(tier.id,{color:e.target.value})} className="h-8 w-10 cursor-pointer rounded border border-[var(--border)] bg-[var(--surface)] p-1"/><input value={tier.label} onChange={(e)=>updateTier(tier.id,{label:e.target.value})} className="rounded-lg border border-[var(--border)] bg-[var(--surface-strong)] px-2 py-1.5 text-xs text-[var(--text)] outline-none focus:border-[var(--accent)]"/><button type="button" onClick={()=>deleteTier(tier.id)} className="rounded border border-[var(--border)] p-1.5 text-[var(--muted)] hover:text-[#b42318]" aria-label={`Delete ${tier.label}`}><X className="h-3.5 w-3.5"/></button></div>)}</div></div>:null}<div className="flex flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2 sm:flex-row sm:items-center"><label className="relative flex-1"><Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[var(--muted)]" /><input value={search} onChange={(e)=>setSearch(e.target.value)} placeholder="Search player or college" className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface-strong)] py-2 pl-9 pr-3 text-sm text-[var(--text)] placeholder:text-[var(--muted)] outline-none focus:border-[var(--accent)]" /></label><div className="flex gap-1 overflow-x-auto">{['ALL','QB','RB','WR','TE'].map((pos)=><button key={pos} type="button" onClick={()=>setPosition(pos)} className="rounded-lg border px-3 py-2 text-xs font-bold" style={position===pos?{borderColor:'var(--accent)',color:'var(--accent)'}:{borderColor:'var(--border)',color:'var(--muted)'}}>{pos}</button>)}<button type="button" onClick={()=>setHideNoFit((v)=>!v)} className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-bold text-[var(--muted)]">{hideNoFit?<Eye className="h-3.5 w-3.5"/>:<EyeOff className="h-3.5 w-3.5"/>}{hideNoFit?'Show no-fit':'Hide no-fit'}</button></div></div><div className="text-[11px] text-[var(--muted)]">Tip: click a rank number and type 1–{total} for the fastest move. Dragging is best for visual reordering.</div></div>
     </div>

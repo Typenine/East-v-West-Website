@@ -207,15 +207,32 @@ for(const [id,g,c,a,y,t,i] of [
 ] as [string,number,number,number,number,number,number][]){statMap[id]={season:2026,games:g,completions:c,attempts:a,passYds:y,passTD:t,interceptions:i,source:passing,through};}
 for(const [id,g,c,y,t,r,ry,rt] of [['dylan-riley',13,242,1511,14,28,353,2],['jadan-baugh',12,216,1057,17,13,92,0],['antwan-raymond',12,194,923,8,21,203,1],['waymond-jordan',11,125,580,8,14,98,0]] as [string,number,number,number,number,number,number,number][]){statMap[id]={season:2026,games:g,carries:c,rushYds:y,rushTD:t,receptions:r,recYds:ry,recTD:rt,source:rushing,through};}
 for(const [id,g,r,ta,y,t] of [['jeremiah-smith',12,94,138,1572,20],['reed-harris',12,82,140,1332,13],['charlie-becker',13,67,104,1293,14]] as [string,number,number,number,number,number][]){statMap[id]={season:2026,games:g,receptions:r,targets:ta,recYds:y,recTD:t,source:receiving,through};}
+const passSource='https://d1sportsnet.com/football/stats/ipassyd.php';
+for(const [id,g,c,a,y,t,i] of [
+ ['gio-lopez',12,210,316,3123,25,2],['ethan-grunkemeyer',12,278,412,3090,23,7],['arch-manning',13,246,384,2822,23,12],['cj-bailey',12,231,368,2747,17,8],['keelon-russell',11,206,309,2696,22,7],['john-mateer',12,240,363,2680,19,10],['bear-bachmeier',12,206,327,2631,17,8],['dj-lagway',10,216,394,2561,17,6],['connor-weigman',10,196,299,2552,25,3]
+] as [string,number,number,number,number,number,number][]){statMap[id]={season:2026,games:g,completions:c,attempts:a,passYds:y,passTD:t,interceptions:i,source:passSource,through};}
+const rushSource='https://d1sportsnet.com/football/stats/ir.php';
+for(const [id,g,c,y,t] of [
+ ['aiden-flora',12,229,1714,17],['nate-sheppard',12,248,1508,21],['jahiem-white',13,224,1453,16],['caleb-hawkins',12,237,1339,10],['cam-cook',12,256,1258,9],['jkoby-williams',13,177,1243,9],['cole-tabb',12,149,1225,12],['desean-bishop',11,248,1215,13],['jamal-roberts',12,260,1212,9],['micah-ford',12,226,1142,14],['dilin-jones',12,225,1073,10],['michael-hawkins',11,226,1055,21],['bo-jackson',12,195,1021,12],['kam-davis',13,158,1014,14],['wayne-knight',13,181,1006,14],['jeffrey-overton',12,174,935,7],['justice-haynes',11,162,894,6],['isaiah-marshall',11,156,871,8],['king-miller',12,172,846,6],['isaac-brown',12,120,834,8]
+] as [string,number,number,number,number][]){statMap[id]={season:2026,games:g,carries:c,rushYds:y,rushTD:t,source:rushSource,through};}
+for(const [id,g,c,y,t,r,ry,rt] of [['nate-frazier',10,103,578,11,6,46,0],['kewan-lacy',6,78,388,5,10,33,0]] as [string,number,number,number,number,number,number,number][]){statMap[id]={season:2026,games:g,carries:c,rushYds:y,rushTD:t,receptions:r,recYds:ry,recTD:rt,source:rushing,through};}
+const recSource='https://d1sportsnet.com/football/stats/irecyd.php';
+for(const [id,g,r,y,t] of [
+ ['malachi-toney',9,89,1179,13],['easton-messer',12,92,1112,15],['braden-pegan',13,64,1096,13],['junior-sherrill',12,76,1089,5],['joseph-williams',12,71,1081,8],['cayden-lee',12,80,1070,5],['chris-lawson',12,68,1057,6],['isaiah-mizell',12,56,1033,10],['jordan-shipp',12,74,1010,6],['justin-bowick',12,59,1002,10],['wyatt-young',12,63,964,9],['amare-thomas',12,66,932,10],['jackson-harris',12,61,925,9],['chris-marshall',11,66,924,3],['kenny-johnson',13,53,888,7],['nick-marsh',13,49,858,10],['deuce-alexander',12,62,854,7]
+] as [string,number,number,number,number][]){statMap[id]={season:2026,games:g,receptions:r,recYds:y,recTD:t,source:recSource,through};}
+for(const [id,g,r,y,t] of [['kj-duff',8,45,774,9],['jamari-johnson',10,39,458,4],['dezmen-roebuck',12,81,728,5]] as [string,number,number,number,number][]){statMap[id]={season:2026,games:g,receptions:r,recYds:y,recTD:t,source:'https://bigten.org/stats.aspx?path=football&year=2026',through};}
+const corrections:Record<string,Partial<BoardPlayer>>={'ethan-grunkemeyer':{college:'Virginia Tech'},'easton-messer':{college:'Florida Atlantic'},'connor-weigman':{name:'Conner Weigman'},'junior-sherrill':{eligibility:'Declared for 2027 (reported December 9, 2026)'},'austin-simmons':{eligibility:'Declared per December 9 draft reporting; verify official list'},'isaac-brown':{eligibility:'Projected class; knee surgery reported after November 28 injury'}};
 const projections:Record<string,string>={'jeremiah-smith':'Top 5','drew-mestemaker':'Top 10','charlie-becker':'Top 10','darian-mensah':'Round 1 candidate','cj-carr':'Round 1 candidate','arch-manning':'Round 1 candidate; uncertain entry','dante-moore':'Round 1 candidate; uncertain entry','jadan-baugh':'Rounds 1–2 candidate','kewan-lacy':'Day 2 candidate','ryan-williams':'Day 2 candidate','wayshawn-parker':'Day 2 candidate','reed-harris':'Early-round candidate','jackson-harris':'Early-round candidate','trinidad-chambliss':'Round 1–2 candidate'};
 const oldPool=[...CORE_PLAYERS,...ADDED_PROSPECTS];
 const oldRank=new Map(PREVIOUS_RANKED_IDS.map((id,i)=>[id,i+1]));
+export const PREVIOUS_ORDER=[...PREVIOUS_RANKED_IDS,...oldPool.filter(p=>!oldRank.has(p.id)).map(p=>p.id)];
+export function savedOrderFor(year:number,saved:Record<string,unknown>):string[]{const order=saved.orderIds;if(!Array.isArray(order))return [];if(year===2027&&saved.boardVersion!=='2027-regular-season-v8'&&order.length===PREVIOUS_ORDER.length&&PREVIOUS_ORDER.every((id,i)=>order[i]===id))return [];return [...new Set(order.filter((id):id is string=>typeof id==='string'))];}
 const pool27=[...oldPool,...makeProfiles(extra27,2027)];
 const by27=new Map(pool27.map(p=>[p.id,p]));
 const ordered27=[...new Set([...RANKED_27,...pool27.map(p=>p.id)])].map(id=>by27.get(id)).filter((p):p is BoardPlayer=>!!p);
 export const BASELINE_27:BoardPlayer[]=ordered27.map((p,i)=>{
  const old=oldRank.get(p.id),rank=i+1;
- return {...p,baselineRank:rank,previousRank:old,trend:old===undefined?'steady':old-rank>=3?'up':rank-old>=3?'down':'steady',stats:statMap[p.id],sources:SOURCES_27,eligibility:['arch-manning','dante-moore','julian-sayin','ahmad-hardy'].includes(p.id)?'2027 entry uncertain; could return':'Projected class; declaration not verified',draftRange:projections[p.id]||'Projection pending review',scoutingConfidence:statMap[p.id]?'Developing':old!==undefined?'Developing':scoutingConfidenceFor(p.id)};
+ return {...p,baselineRank:rank,previousRank:old,trend:old===undefined?'steady':old-rank>=3?'up':rank-old>=3?'down':'steady',stats:statMap[p.id],sources:SOURCES_27,eligibility:['arch-manning','dante-moore','julian-sayin','ahmad-hardy','king-miller','jordan-shipp','caleb-odom','braylon-staley','benjamin-brahmer','mike-matthews','dj-vonnahme','dylan-riley','micahi-danzy'].includes(p.id)?'2027 entry uncertain; could return':'Projected class; declaration not verified',draftRange:projections[p.id]||'Projection pending review',scoutingConfidence:statMap[p.id]?'Developing':old!==undefined?'Developing':scoutingConfidenceFor(p.id),...corrections[p.id]};
 });
 const seed28=makeProfiles(early28,2028);
 const possibleReturns=['julian-sayin','king-miller','jordan-shipp','caleb-odom','braylon-staley','benjamin-brahmer','mike-matthews','dj-vonnahme','dylan-riley','micahi-danzy'];
@@ -223,11 +240,12 @@ const returns28=possibleReturns.flatMap(id=>{const p=by27.get(id);return p?[{...
 export const BASELINE_28:BoardPlayer[]=[...seed28.slice(0,8),...returns28.slice(0,1),...seed28.slice(8),...returns28.slice(1)].map((p,i)=>({...p,baselineRank:i+1,previousRank:undefined,stats:statMap[p.id]}));
 export const baselineFor=(year:number)=>year===2028?BASELINE_28:BASELINE_27;
 export const rankedLimitFor=(year:number)=>year===2028?Math.min(36,BASELINE_28.length):75;
+export const RANKING_SNAPSHOTS_27=[{label:'Previous v7 (undated)',ranks:Object.fromEntries(PREVIOUS_RANKED_IDS.map((id,i)=>[id,i+1]))},{label:AS_OF,ranks:Object.fromEntries(BASELINE_27.slice(0,75).map((p,i)=>[p.id,i+1]))}];
 export function metrics(p:BoardPlayer):[string,string][]{
  const s=p.stats;if(!s)return [];
  const result:[string,string][]=[];
  const add=(label:string,v:number|undefined,digits=0)=>{if(v!==undefined&&Number.isFinite(v))result.push([label,v.toLocaleString('en-US',{maximumFractionDigits:digits,minimumFractionDigits:digits})]);};
- add('Games',s.games);add('Pass yards',s.passYds);add('Pass TD',s.passTD);add('INT',s.interceptions);if(s.attempts&&s.completions!==undefined){add('Completion %',s.completions/s.attempts*100,1);if(s.passYds!==undefined)add('Yards/attempt',s.passYds/s.attempts,1);}if(s.passTD!==undefined&&s.interceptions)add('TD/INT',s.passTD/s.interceptions,1);
+ add('Games',s.games);add('Pass yards',s.passYds);add('Pass TD',s.passTD);add('INT',s.interceptions);if(s.attempts&&s.completions!==undefined){add('Completion %',s.completions/s.attempts*100,1);if(s.passYds!==undefined)add('Yards/attempt',s.passYds/s.attempts,1);}if(s.passTD!==undefined&&s.interceptions!==undefined){if(s.interceptions===0)result.push(['TD/INT',s.passTD+' / 0']);else add('TD/INT',s.passTD/s.interceptions,1);}
  add('Carries',s.carries);add('Rush yards',s.rushYds);add('Rush TD',s.rushTD);if(s.carries&&s.rushYds!==undefined)add('Yards/carry',s.rushYds/s.carries,1);
  add('Receptions',s.receptions);add('Receiving yards',s.recYds);add('Receiving TD',s.recTD);if(s.receptions&&s.recYds!==undefined)add('Yards/reception',s.recYds/s.receptions,1);if(s.targets&&s.receptions!==undefined)add('Catch %',s.receptions/s.targets*100,1);return result;
 }
