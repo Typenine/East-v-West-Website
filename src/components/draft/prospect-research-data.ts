@@ -1,3 +1,4 @@
+import {consensusOrder,sourcesFor,type ConsensusRank} from './prospect-consensus';
 
 export type ProspectTrend = 'up' | 'steady' | 'down';
 export type ScoutingConfidence = 'High' | 'Developing' | 'Limited';
@@ -25,20 +26,16 @@ export type BoardPlayer = {
   eligibility?: string;
   baselineRank?: number;
   previousRank?: number;
+  sourceRanks?: ConsensusRank[];
+  averageRank?: number;
+  consensusRanked?: boolean;
 };
 
 
 export type SeasonStats = {season:number; games?:number; passYds?:number; passTD?:number; interceptions?:number; completions?:number; attempts?:number; rushYds?:number; rushTD?:number; carries?:number; receptions?:number; recYds?:number; recTD?:number; targets?:number; source:string; through:string};
 export const AS_OF='2026-12-10';
-export const SOURCES_27=[
-  'https://www.nbcsports.com/fantasy/football/news/2027-dynasty-rookie-rankings-jeremiah-smith-leads-top-30-nfl-draft-prospects',
-  'https://www.draftsharks.com/article/2027-superflex-rookie-rankings',
-  'https://www.thebigboard.gg/dynasty/rookie-rankings-2027',
-  'https://www.footballguys.com/article/2027-dynasty-rookie-rankings-big-board-v71',
-  'https://www.profootballnetwork.com/nfl-draft-hq/big-board',
-  'https://freegm.com/2027-rookie-mock-draft/'
-];
-export const SOURCES_28=['https://clutchdynastyco.com/rookie-rankings/2028/','https://www.firstballotff.com/dynasty-index/2028'];
+export const SOURCES_27=sourcesFor(2027).map(s=>s.url);
+export const SOURCES_28=sourcesFor(2028).map(s=>s.url);
 const CORE_PLAYERS: BoardPlayer[] = [
   { id:'jeremiah-smith',tier:1,name:'Jeremiah Smith',pos:'WR',college:'Ohio State',draftRange:'Top 5',trend:'steady',statLine:'2025: 87 rec, 1,243 yds, 12 rec TD · Career: 2,558 rec yds, 27 rec TD',strengths:['Elite size/speed blend','Dominant ball skills and body control','Wins at every level of the field'],concerns:['Very little on-field concern; acquisition cost will be enormous'],fantasy:'The safest elite asset in the class and the current 1.01 favorite even in Superflex.',watch:'How defenses alter coverage around him and whether he maintains elite efficiency under constant attention.' },
   { id:'arch-manning',tier:1,name:'Arch Manning',pos:'QB',college:'Texas',draftRange:'Top 5',trend:'steady',statLine:'2025: 3,163 pass yds, 26 TD, 7 INT · 399 rush yds, 10 rush TD',strengths:['NFL frame and arm talent','Real rushing value','Can attack every area of the field'],concerns:['2025 accuracy and consistency were uneven','Needs a full season of high-end processing'],fantasy:'If he locks down top-five NFL capital, he has a legitimate case for the Superflex 1.01.',watch:'Whether his late-2025 improvement becomes his week-to-week baseline.' },
@@ -188,7 +185,6 @@ function scoutingConfidenceFor(id: string): ScoutingConfidence {
 }
 
 
-const RANKED_27=["jeremiah-smith","drew-mestemaker","charlie-becker","jadan-baugh","darian-mensah","cj-carr","nick-marsh","kj-duff","cam-coleman","kewan-lacy","reed-harris","jackson-harris","treydez-green","dante-moore","trinidad-chambliss","jamari-johnson","austin-simmons","arch-manning","ryan-williams","deuce-alexander","duce-robinson","wayshawn-parker","dylan-riley","isaac-brown","ryan-wingo","luke-reynolds","lj-martin","nate-frazier","junior-sherrill","omarion-miller","mark-fletcher","bryant-wesco","lanorris-sellers","wyatt-young","mario-craver","jamal-roberts","ahmad-hardy","jayden-maiava","antwan-raymond","justice-haynes","tj-moore","isaiah-sategna","devon-dampier","dj-vonnahme","braden-pegan","terrance-carter","amare-thomas","cameron-dickey","raleek-brown","waymond-jordan","connor-weigman","cam-cook","wayne-knight","hollywood-smothers","nyck-harbor","cooper-barkate","desean-bishop","benjamin-brahmer","brendan-sorsby","rocky-beers","mike-matthews","sam-leavitt","chris-marshall","beau-sparks","justin-bowick","fluff-bothwell","cj-bailey","cj-baxter","kamari-moulton","easton-messer","gio-lopez","micahi-danzy","jahiem-white","braylon-staley","dorian-thomas","keyjuan-brown","kenny-johnson"];
 const extra27="reed-harris|Reed Harris|WR|Arizona State\njackson-harris|Jackson Harris|WR|LSU\ndeuce-alexander|Deuce Alexander|WR|Ole Miss\naustin-simmons|Austin Simmons|QB|Missouri\ndylan-riley|Dylan Riley|RB|Boise State\njunior-sherrill|Junior Sherrill|WR|Vanderbilt\njamal-roberts|Jamal Roberts|RB|Missouri\nraleek-brown|Raleek Brown|RB|Texas\nconnor-weigman|Connor Weigman|QB|Houston\ncam-cook|Cam Cook|RB|West Virginia\nwayne-knight|Wayne Knight|RB|UCLA\nrocky-beers|Rocky Beers|TE|Oklahoma\nchris-marshall|Chris Marshall|WR|Arkansas\nbeau-sparks|Beau Sparks|WR|Texas State\njustin-bowick|Justin Bowick|WR|Oklahoma State\ncj-bailey|CJ Bailey|QB|NC State\ncj-baxter|CJ Baxter|RB|Kentucky\nkamari-moulton|Kamari Moulton|RB|Iowa\neaston-messer|Easton Messer|WR|FIU\ngio-lopez|Gio Lopez|QB|Wake Forest\nmicahi-danzy|Micahi Danzy|WR|Florida State\njahiem-white|Jahiem White|RB|North Texas\nkeyjuan-brown|Keyjuan Brown|RB|Louisville\nkenny-johnson|Kenny Johnson|WR|Texas Tech\ndevon-dampier|Devon Dampier|QB|Utah\nbraden-pegan|Braden Pegan|WR|Utah\nnoah-fifita|Noah Fifita|QB|Arizona\nkevin-jennings|Kevin Jennings|QB|SMU"; 
 const early28="malachi-toney|Malachi Toney|WR|Miami\nnate-sheppard|Nate Sheppard|RB|Duke\ncaleb-hawkins|Caleb Hawkins|RB|Oklahoma State\nkamario-taylor|Kamario Taylor|QB|Mississippi State\nkeelon-russell|Keelon Russell|QB|Alabama\nbo-jackson|Bo Jackson|RB|Ohio State\ndakorien-moore|Dakorien Moore|WR|Oregon\nbear-bachmeier|Bear Bachmeier|QB|BYU\nmichael-hawkins|Michael Hawkins Jr.|QB|West Virginia\nisaiah-mizell|Isaiah Mizell|WR|Arizona\nandrew-marsh|Andrew Marsh|WR|Michigan\ndonovan-olugbode|Donovan Olugbode|WR|Missouri\nchris-lawson|Chris Lawson|WR|Washington\njordon-davison|Jordon Davison|RB|Oregon\ntalyn-taylor|Talyn Taylor|WR|Georgia\ngio-richardson|Gio Richardson|WR|Arizona\njoseph-williams|Joseph Williams|WR|Colorado\njj-buchanan|JJ Buchanan|TE|Michigan\nisaiah-marshall|Isaiah Marshall|QB|Kansas\ndasaahn-brame|DaSaahn Brame|TE|Tennessee\nlotzeir-brooks|Lotzeir Brooks|WR|Alabama\ndierre-hill|Dierre Hill Jr.|RB|Oregon\nshekai-mills-knight|Shekai Mills-Knight|RB|Ole Miss\naiden-flora|Aiden Flora|RB|Iowa State\njkoby-williams|J'Koby Williams|RB|Texas Tech\nousmane-kromah|Ousmane Kromah|RB|Florida State\ntaron-francis|TaRon Francis|WR|West Virginia\njonanthony-hall|JonAnthony Hall|WR|Stanford\ndezmen-roebuck|Dezmen Roebuck|WR|Washington\nmason-heintschel|Mason Heintschel|QB|Pittsburgh\ncole-tabb|Cole Tabb|RB|Cincinnati\njack-foley|Jack Foley|WR|Wake Forest\nkwazi-gilmer|Kwazi Gilmer|WR|Nebraska\nmicah-ford|Micah Ford|RB|Stanford\nkoby-howard|Koby Howard|WR|Penn State\nwillie-rodriguez|Willie Rodriguez|TE|Kentucky\ned-small|Ed Small|WR|TCU\ncaleb-cunningham|Caleb Cunningham|WR|Ole Miss\ndallas-wilson|Dallas Wilson|WR|Florida\njeffrey-overton|Jeffrey Overton Jr.|RB|Virginia Tech\nkevin-roche|Kevin Roche Jr.|TE|Georgia Tech\nbaron-naone|Baron Naone|TE|Washington\ndaunte-bacheyie|Daunte Bacheyie|TE|Syracuse";
 function makeProfiles(raw:string,year:number):BoardPlayer[]{
@@ -229,20 +225,20 @@ export const PREVIOUS_ORDER=[...PREVIOUS_RANKED_IDS,...oldPool.filter(p=>!oldRan
 export function savedOrderFor(year:number,saved:Record<string,unknown>):string[]{const order=saved.orderIds;if(!Array.isArray(order))return [];if(year===2027&&saved.boardVersion!=='2027-regular-season-v8'&&order.length===PREVIOUS_ORDER.length&&PREVIOUS_ORDER.every((id,i)=>order[i]===id))return [];return [...new Set(order.filter((id):id is string=>typeof id==='string').map(id=>year===2027&&id==='ryan-coleman-williams'?'ryan-williams':id))];}
 // The preseason 2027 board used the player's full surname as its ID. Preserve annotations when reconciling the legacy key.
 export function savedProspectValue<T>(values:Record<string,T>|undefined,id:string):T|undefined { return values?.[id]??(id==='ryan-williams'?values?.['ryan-coleman-williams']:undefined); }
-const pool27=[...oldPool,...makeProfiles(extra27,2027)];
+const pool27=[...oldPool,...makeProfiles(extra27,2027),...makeProfiles("jkoby-williams|J'Koby Williams|RB|Texas Tech\nquintrevion-wisner|Quintrevion Wisner|RB|Florida State\ndante-dowdell|Dante Dowdell|RB|Georgia\ncollin-dixon|Collin Dixon|WR|Illinois\ncarlos-hernandez|Carlos Hernandez|WR|Wake Forest\numari-hatcher|Umari Hatcher|WR|Syracuse\njosh-derry|Josh Derry|WR|UCF\nchase-sowell|Chase Sowell|WR|Penn State\nkeshaun-singleton|Keshaun Singleton|WR|Auburn\nisaiah-myers|Isaiah Myers|WR|Missouri State\njordan-dwyer|Jordan Dwyer|WR|TCU\ndanny-scudero|Danny Scudero|WR|Colorado\nmario-sanders|Mario Sanders II|WR|Southern Miss\npatrick-overmyer|Patrick Overmyer|TE|Houston\njelani-thurman|Jelani Thurman|TE|North Carolina",2027)];
 const by27=new Map(pool27.map(p=>[p.id,p]));
-const ordered27=[...new Set([...RANKED_27,...pool27.map(p=>p.id)])].map(id=>by27.get(id)).filter((p):p is BoardPlayer=>!!p);
+const ordered27=consensusOrder(pool27,sourcesFor(2027));
 export const BASELINE_27:BoardPlayer[]=ordered27.map((p,i)=>{
  const old=oldRank.get(p.id),rank=i+1;
  return {...p,baselineRank:rank,previousRank:old,trend:old===undefined?'steady':old-rank>=3?'up':rank-old>=3?'down':'steady',stats:statMap[p.id],sources:SOURCES_27,eligibility:['arch-manning','dante-moore','julian-sayin','ahmad-hardy','king-miller','jordan-shipp','caleb-odom','braylon-staley','benjamin-brahmer','mike-matthews','dj-vonnahme','dylan-riley','micahi-danzy'].includes(p.id)?'2027 entry uncertain; could return':'Projected class; declaration not verified',draftRange:projections[p.id]||'Projection pending review',scoutingConfidence:statMap[p.id]?'Developing':old!==undefined?'Developing':scoutingConfidenceFor(p.id),...corrections[p.id]};
 });
-const seed28=makeProfiles(early28,2028);
+const seed28=[...makeProfiles(early28,2028),...makeProfiles("tony-diaz|Tony Diaz|WR|Iowa\nadjatay-dabbs|Adjatay Dabbs|WR|Toledo\njalen-mickens|Jalen Mickens|WR|Louisiana Tech\nxavier-johnson|Xavier Johnson|WR|North Alabama\nmarcus-mozer|Marcus Mozer|WR|Northern Colorado\nreginald-vick|Reginald Vick Jr.|WR|Colorado State\ndeondre-johnson|Deondre Johnson|WR|Jacksonville State\ndenver-harper|Denver Harper|WR|Austin Peay\nmichael-thomas-iii|Michael Thomas III|WR|Rutgers\njaron-keawe-sagapolutele|Jaron-Keawe Sagapolutele|QB|California\nvernell-brown-iii|Vernell Brown III|WR|Florida\nbryce-underwood|Bryce Underwood|QB|Michigan\nmalik-washington|Malik Washington|QB|Maryland\nharlem-berry|Harlem Berry|RB|LSU\nquentin-gibson|Quentin Gibson|WR|Colorado\ntavien-st-clair|Tavien St. Clair|QB|Ohio State\ngideon-davidson|Gideon Davidson|RB|Clemson\nlinkon-cure|Linkon Cure|TE|Kansas State\ncortez-mills|Cortez Mills|WR|Nebraska\ngirard-pringle|Girard Pringle Jr.|RB|Miami",2028)];
 const possibleReturns=['julian-sayin','king-miller','jordan-shipp','caleb-odom','braylon-staley','benjamin-brahmer','mike-matthews','dj-vonnahme','dylan-riley','micahi-danzy'];
 const returns28=possibleReturns.flatMap(id=>{const p=by27.get(id);return p?[{...p,eligibility:'Conditional on returning to college; also tracked for 2027',draftRange:'Not established',sources:SOURCES_28,scoutingConfidence:'Limited' as const,trend:'steady' as const}]:[];});
-export const BASELINE_28:BoardPlayer[]=[...seed28.slice(0,8),...returns28.slice(0,1),...seed28.slice(8),...returns28.slice(1)].map((p,i)=>({...p,baselineRank:i+1,previousRank:undefined,stats:statMap[p.id]}));
+export const BASELINE_28:BoardPlayer[]=consensusOrder([...seed28,...returns28],sourcesFor(2028)).map((p,i)=>({...p,baselineRank:i+1,previousRank:undefined,stats:statMap[p.id]}));
 export const baselineFor=(year:number)=>year===2028?BASELINE_28:BASELINE_27;
-export const rankedLimitFor=(year:number)=>year===2028?Math.min(36,BASELINE_28.length):75;
-export const RANKING_SNAPSHOTS_27=[{label:'Previous v7 (undated)',ranks:Object.fromEntries(PREVIOUS_RANKED_IDS.map((id,i)=>[id,i+1]))},{label:AS_OF,ranks:Object.fromEntries(BASELINE_27.slice(0,75).map((p,i)=>[p.id,i+1]))}];
+export const rankedLimitFor=(year:number)=>baselineFor(year).filter(p=>p.consensusRanked).length;
+export const RANKING_SNAPSHOTS_27=[{label:'Previous v7 (undated)',ranks:Object.fromEntries(PREVIOUS_RANKED_IDS.map((id,i)=>[id,i+1]))},{label:AS_OF,ranks:Object.fromEntries(BASELINE_27.filter(p=>p.consensusRanked).map((p,i)=>[p.id,i+1]))}];
 export function metrics(p:BoardPlayer):[string,string][]{
  const s=p.stats;if(!s)return [];
  const result:[string,string][]=[];

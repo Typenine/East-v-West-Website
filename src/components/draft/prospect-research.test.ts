@@ -1,5 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {baselineFor,rankedLimitFor,metrics,PREVIOUS_ORDER,savedOrderFor,savedProspectValue,BASELINE_27,BASELINE_28} from './prospect-research-data';
+import {consensusFor,consensusOrder,sourcesFor} from './prospect-consensus';
 import {simulate} from './prospect-simulator';
 describe('prospect data and mock simulator',()=>{
  it('has unique IDs and contiguous ranks',()=>{for(const year of [2027,2028]){const board=baselineFor(year);expect(new Set(board.map(p=>p.id)).size).toBe(board.length);expect(board.every((p,i)=>p.baselineRank===i+1)).toBe(true);expect(board.length).toBeGreaterThanOrEqual(rankedLimitFor(year));}});
@@ -10,3 +11,6 @@ describe('prospect data and mock simulator',()=>{
 });
 
  it('retains legacy preseason ranking and annotations under the canonical player ID',()=>{expect(savedOrderFor(2027,{boardVersion:'2027-preseason-v2',orderIds:['arch-manning','ryan-coleman-williams','jeremiah-smith']})).toEqual(['arch-manning','ryan-williams','jeremiah-smith']);expect(savedProspectValue({'ryan-coleman-williams':'watch this player'},'ryan-williams')).toBe('watch this player');expect(savedProspectValue({'ryan-coleman-williams':true,'ryan-williams':false},'ryan-williams')).toBe(false);});
+
+ it('uses equally weighted rank averages and does not invent missing ranks',()=>{const sources=[{name:'A',url:'https://example.com/a',date:'2026-12-10',scope:'SF',ids:['one','two']},{name:'B',url:'https://example.com/b',date:'2026-12-10',scope:'SF',ids:['two','three','one']}];expect(consensusFor('one',sources).averageRank).toBe(2);expect(consensusFor('three',sources).consensusRanked).toBe(false);expect(consensusOrder([{id:'one',name:'One'},{id:'two',name:'Two'},{id:'three',name:'Three'}],sources).map(p=>p.id)).toEqual(['two','one','three']);});
+ it('maps every source player to a prospect in the appropriate class',()=>{for(const year of [2027,2028]){const ids=new Set(baselineFor(year).map(p=>p.id));for(const s of sourcesFor(year)){expect(new Set(s.ids).size).toBe(s.ids.length);expect(s.ids.filter(id=>!ids.has(id))).toEqual([]);}}});
