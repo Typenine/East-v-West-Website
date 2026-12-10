@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { ChevronDown, ChevronUp, Eye, EyeOff, X, Check } from 'lucide-react';
-import { BoardPlayer, DEFAULT_PLAYERS, BOARD_API_URL, sortByPick } from './prospect-board-data';
+import { BoardPlayer, BOARD_API_URL, sortByPick, draftPlayersForYear } from './prospect-board-data';
 
 const C = {
   bg: '#0B1020',
@@ -28,6 +28,7 @@ const POS_COLORS: Record<string, string> = {
 type AvailPlayer = { id: string; name: string; pos: string; nfl: string; college?: string | null };
 
 type Props = {
+  year?:number;
   availablePlayers: AvailPlayer[];
   draftedPlayerIds: Set<string>;
   onAddToQueue?: (player: AvailPlayer) => void;
@@ -38,8 +39,8 @@ type Props = {
   teamRoster?: Array<{ pos: string }>;
 };
 
-function applySavedBoardData(saved: Record<string, unknown>) {
-  let next = DEFAULT_PLAYERS.map((p) => ({ ...p }));
+function applySavedBoardData(saved: Record<string, unknown>, baseline:BoardPlayer[]) {
+  let next = baseline.map((p) => ({ ...p }));
   const data: Record<string, unknown> = saved && typeof saved === 'object' ? (saved as Record<string, unknown>) : {};
 
   if (Array.isArray(data.orderIds)) {
@@ -141,6 +142,7 @@ function defenseMatches(p: BoardPlayer, ap: AvailPlayer) {
 }
 
 export default function TeamProspectDraftboardCompact({
+  year=2027,
   availablePlayers,
   draftedPlayerIds,
   onAddToQueue,
@@ -150,7 +152,7 @@ export default function TeamProspectDraftboardCompact({
   teamColors,
   teamRoster = [],
 }: Props) {
-  const [players, setPlayers] = useState<BoardPlayer[]>(DEFAULT_PLAYERS);
+  const [players, setPlayers] = useState<BoardPlayer[]>(()=>draftPlayersForYear(year));
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saveStatus, setSaveStatus] = useState('');
@@ -161,7 +163,7 @@ export default function TeamProspectDraftboardCompact({
   const [tierBreaks, setTierBreaks] = useState<Record<string, number>>({});
   const [rankEditId, setRankEditId] = useState<string | null>(null);
   const [rankEditVal, setRankEditVal] = useState('');
-  const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const savedRef=useRef('');const revisionRef=useRef<string|null>(null);const [loadFailed,setLoadFailed]=useState(false);const [saving,setSaving]=useState(false);
 
   const availableNameMap = useMemo(() => {
     const map = new Map<string, AvailPlayer>();
@@ -170,43 +172,21 @@ export default function TeamProspectDraftboardCompact({
   }, [availablePlayers]);
   const normalizedDraftedIds = useMemo(() => new Set(Array.from(draftedPlayerIds).map(id => norm(String(id)))), [draftedPlayerIds]);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const res = await fetch(BOARD_API_URL, { method: 'GET', headers: { Accept: 'application/json' }, cache: 'no-store' });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const body = await res.json();
-        const applied = applySavedBoardData((body?.data || {}) as Record<string, unknown>);
-        setPlayers(applied.players);
-        setCustomTiers(applied.customTiers);
-        setTierBreaks(applied.tierBreaks);
-      } catch {
-        setPlayers(DEFAULT_PLAYERS.map((p) => ({ ...p })));
-      }
-      setLoading(false);
-    })();
-  }, []);
-
-  useEffect(() => {
-    if (loading) return;
-    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-    saveTimeoutRef.current = setTimeout(async () => {
-      try {
-        const boardData = buildBoardData(players, customTiers, tierBreaks);
-        const res = await fetch(BOARD_API_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ data: boardData }),
-        });
-        setSaveStatus(res.ok ? 'Synced' : 'Save failed');
-      } catch {
-        setSaveStatus('Save failed');
-      }
-      setTimeout(() => setSaveStatus(''), 1600);
-    }, 800);
-    return () => { if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current); };
-  }, [players, customTiers, tierBreaks, loading]);
-
+  useEffect(()=>{
+    let cancelled=false;
+    (async()=>{try{const res=await fetch(BOARD_API_URL+'?year='+year,{cache:'no-store'});if(!res.ok)throw Error('Load failed');const body=await res.json();if(cancelled)return;
+      const applied=applySavedBoardData(body?.data||{},draftPlayersForYear(year));
+      setPlayers(applied.players);setCustomTiers(applied.customTiers);setTierBreaks(applied.tierBreaks);
+      savedRef.current=JSON.stringify(buildBoardData(applied.players,applied.customTiers,applied.tierBreaks));revisionRef.current=body.revision??null;
+    }catch{if(!cancelled){setLoadFailed(true);setSaveStatus('Load failed; saving disabled');}}finally{if(!cancelled)setLoading(false);}})();
+    return()=>{cancelled=true;};
+  },[year]);
+  const serialized=JSON.stringify(buildBoardData(players,customTiers,tierBreaks));
+  const dirty=!loading&&!loadFailed&&serialized!==savedRef.current;
+  async function saveBoard(){if(!dirty||saving)return;setSaving(true);try{
+    const res=await fetch(BOARD_API_URL+'?year='+year,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:{...JSON.parse(serialized),...(year===2027?{boardVersion:'2027-regular-season-v8'}:year===2028?{boardVersion:'2028-v1'}:{})},revision:revisionRef.current})});
+    if(!res.ok){setSaveStatus(res.status===409?'Changed elsewhere; reload':'Save failed');return;}const body=await res.json();revisionRef.current=body.revision;savedRef.current=serialized;setSaveStatus('Synced');
+  }catch{setSaveStatus('Save failed');}finally{setSaving(false);}}
   const isPlayerDrafted = useCallback((p: BoardPlayer) => {
     if (normalizedDraftedIds.has(norm(p.id))) return true;
     if (p.pos === 'DEF') {
@@ -320,7 +300,7 @@ export default function TeamProspectDraftboardCompact({
           <input type="checkbox" checked={showDrafted} onChange={(e) => setShowDrafted(e.target.checked)} style={{ accentColor: C.accent }} />
           Show drafted
         </label>
-        {saveStatus && <span style={{ fontSize: '10px', color: saveStatus === 'Synced' ? C.target : C.noFit, marginLeft: 'auto' }}>{saveStatus}</span>}
+        <button type="button" onClick={saveBoard} disabled={!dirty||saving} style={{fontSize:'10px',color:C.accent,opacity:dirty?1:.5}}>{saving?'Saving…':dirty?'Save changes':'Saved'}</button>{saveStatus && <span style={{ fontSize: '10px', color: saveStatus === 'Synced' ? C.target : C.noFit, marginLeft: 'auto' }}>{saveStatus}</span>}
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', maxHeight: 'min(400px, 50dvh)', overflowY: 'auto' }}>
