@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { ChevronDown, ChevronUp, Eye, EyeOff, X, Check } from 'lucide-react';
 import { BoardPlayer, BOARD_API_URL, sortByPick, draftPlayersForYear } from './prospect-board-data';
-import {savedOrderFor} from './prospect-research-data';
+import {savedOrderFor,savedProspectValue} from './prospect-research-data';
 
 const C = {
   bg: '#0B1020',
@@ -57,19 +57,19 @@ function applySavedBoardData(saved: Record<string, unknown>, baseline:BoardPlaye
 
   if (data.unlikely && typeof data.unlikely === 'object') {
     const unlikelyMap = data.unlikely as Record<string, unknown>;
-    next = next.map((p) => ({ ...p, unlikely: !!unlikelyMap[p.id] }));
+    next = next.map((p) => ({ ...p, unlikely: !!savedProspectValue(unlikelyMap,p.id) }));
   }
   if (data.noFit && typeof data.noFit === 'object') {
     const noFitMap = data.noFit as Record<string, unknown>;
-    next = next.map((p) => ({ ...p, noFit: !!noFitMap[p.id] }));
+    next = next.map((p) => ({ ...p, noFit: !!savedProspectValue(noFitMap,p.id) }));
   }
   if (data.target && typeof data.target === 'object') {
     const targetMap = data.target as Record<string, unknown>;
-    next = next.map((p) => ({ ...p, target: !!targetMap[p.id] }));
+    next = next.map((p) => ({ ...p, target: !!savedProspectValue(targetMap,p.id) }));
   }
   if (data.notes && typeof data.notes === 'object') {
     const notesMap = data.notes as Record<string, unknown>;
-    next = next.map((p) => ({ ...p, userNote: String(notesMap[p.id] || '') }));
+    next = next.map((p) => ({ ...p, userNote: String(savedProspectValue(notesMap,p.id) || '') }));
   }
 
   const customTiers = Array.isArray(data.customTiers)

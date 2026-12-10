@@ -226,7 +226,9 @@ const projections:Record<string,string>={'jeremiah-smith':'Top 5','drew-mestemak
 const oldPool=[...CORE_PLAYERS,...ADDED_PROSPECTS];
 const oldRank=new Map(PREVIOUS_RANKED_IDS.map((id,i)=>[id,i+1]));
 export const PREVIOUS_ORDER=[...PREVIOUS_RANKED_IDS,...oldPool.filter(p=>!oldRank.has(p.id)).map(p=>p.id)];
-export function savedOrderFor(year:number,saved:Record<string,unknown>):string[]{const order=saved.orderIds;if(!Array.isArray(order))return [];if(year===2027&&saved.boardVersion!=='2027-regular-season-v8'&&order.length===PREVIOUS_ORDER.length&&PREVIOUS_ORDER.every((id,i)=>order[i]===id))return [];return [...new Set(order.filter((id):id is string=>typeof id==='string'))];}
+export function savedOrderFor(year:number,saved:Record<string,unknown>):string[]{const order=saved.orderIds;if(!Array.isArray(order))return [];if(year===2027&&saved.boardVersion!=='2027-regular-season-v8'&&order.length===PREVIOUS_ORDER.length&&PREVIOUS_ORDER.every((id,i)=>order[i]===id))return [];return [...new Set(order.filter((id):id is string=>typeof id==='string').map(id=>year===2027&&id==='ryan-coleman-williams'?'ryan-williams':id))];}
+// The preseason 2027 board used the player's full surname as its ID. Preserve annotations when reconciling the legacy key.
+export function savedProspectValue<T>(values:Record<string,T>|undefined,id:string):T|undefined { return values?.[id]??(id==='ryan-williams'?values?.['ryan-coleman-williams']:undefined); }
 const pool27=[...oldPool,...makeProfiles(extra27,2027)];
 const by27=new Map(pool27.map(p=>[p.id,p]));
 const ordered27=[...new Set([...RANKED_27,...pool27.map(p=>p.id)])].map(id=>by27.get(id)).filter((p):p is BoardPlayer=>!!p);

@@ -5,7 +5,7 @@ import { Check, ChevronDown, ChevronRight, ChevronUp, Columns3, Eye, EyeOff, Gri
 
 const BOARD_API_URL = '/api/team-prospect-draftboard';
 const BOARD_VERSION = '2027-regular-season-v8';
-const COMPATIBLE_BOARD_VERSIONS = new Set(['2027-regular-season-v1','2027-regular-season-v2','2027-regular-season-v3','2027-regular-season-v4','2027-regular-season-v5','2027-regular-season-v6','2027-regular-season-v7', BOARD_VERSION]);
+const COMPATIBLE_BOARD_VERSIONS = new Set(['2027-preseason-v2','2027-regular-season-v1','2027-regular-season-v2','2027-regular-season-v3','2027-regular-season-v4','2027-regular-season-v5','2027-regular-season-v6','2027-regular-season-v7', BOARD_VERSION]);
 
 
 const FLAG_COLORS = {
@@ -15,7 +15,7 @@ const FLAG_COLORS = {
 };
 
 const POS_COLORS: Record<string, string> = { QB: '#b42318', RB: '#8a6b00', WR: '#175cd3', TE: '#067647' };
-import {type BoardPlayer,type ProspectTrend,baselineFor,rankedLimitFor,metrics,savedOrderFor} from './prospect-research-data';
+import {type BoardPlayer,type ProspectTrend,baselineFor,rankedLimitFor,metrics,savedOrderFor,savedProspectValue} from './prospect-research-data';
 import ProspectResearch from './ProspectResearch';
 type BoardTier = { id: string; label: string; startRank: number; color?: string };
 type MoveLogEntry = { id: string; playerId: string; playerName: string; fromRank: number; toRank: number; at: number };
@@ -70,7 +70,7 @@ function applySavedBoard(saved: SavedBoard | null,year:number): BoardPlayer[] {
     const seen = new Set(ordered.map((p) => p.id));
     players = [...ordered, ...players.filter((p) => !seen.has(p.id))];
   }
-  return players.map((p) => ({ ...p, target:!!saved.target?.[p.id], unlikely:!!saved.unlikely?.[p.id], noFit:!!saved.noFit?.[p.id], userNote:saved.notes?.[p.id] || '' }));
+  return players.map((p) => ({ ...p, target:!!savedProspectValue(saved.target,p.id), unlikely:!!savedProspectValue(saved.unlikely,p.id), noFit:!!savedProspectValue(saved.noFit,p.id), userNote:savedProspectValue(saved.notes,p.id) || '' }));
 }
 
 function serialize(players: BoardPlayer[], tiers: BoardTier[], changeLog: MoveLogEntry[],year:number) {
@@ -143,7 +143,7 @@ function PersonalBoard({year,onDirty}:{year:number;onDirty:(dirty:boolean)=>void
       const next=applySavedBoard(saved,year),nextTiers=applySavedTiers(saved,year).filter(t=>t.startRank<=total),log=(saved?.changeLog||[]).slice(0,20);
       setPlayers(next);setTiers(nextTiers);setChangeLog(log);revisionRef.current=body.revision??null;
       savedRef.current=JSON.stringify(serialize(next,nextTiers,log,year));
-      try{setCollapsedTierIds(JSON.parse(sessionStorage.getItem('evw-prospect-collapsed-'+year)||'[]'));}catch{}
+      try{setCollapsedTierIds(JSON.parse(sessionStorage.getItem('evw-prospect-collapsed-'+year)||JSON.stringify(saved?.collapsedTierIds||[])));}catch{}
     }catch{if(!cancelled){setLoadFailed(true);setSaveStatus('Load failed; saving disabled to protect your board');}}
     finally{if(!cancelled)setLoading(false);}})();
     return()=>{cancelled=true;};
