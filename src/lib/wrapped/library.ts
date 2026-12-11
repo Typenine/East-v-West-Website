@@ -118,3 +118,9 @@ export function templateUnavailableReason(id:string,s:Snapshot,teamId?:number):s
  if(['player','playerhigh','rookie','draft'].includes(id))return !s.extra?.players?'Starter statistics not loaded or unavailable. Retry additional data.':id==='rookie'?'No verified rookie starters in this edition.':id==='draft'?'No verified draft-pick contributions in this edition.':'No eligible starters in this edition.';
  return 'No matching data for this edition.';
 }
+
+// A metric change replaces the entire data payload, rather than merging stale rows or series.
+export function replaceSceneMetric(previous:Scene,id:string,s:Snapshot,teamId?:number):Scene{
+ const next=buildTemplate(id,s,teamId);
+ return next?{...next,id:previous.id,metric:id,seconds:previous.seconds}:previous;
+}
