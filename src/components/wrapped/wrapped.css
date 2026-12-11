@@ -94,3 +94,5 @@
 .ws-storyboard-card .ws-art,.ws-storyboard-card .ws-art *{animation:none!important;stroke-dashoffset:0!important}
 .ws-storyboard-card .ws-art .ws-main{font-size:8px}
 @media(prefers-reduced-motion:reduce){.ws-art *,.ws-art{animation:none!important;stroke-dashoffset:0!important}}
+
+.ws-trade-sides{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:calc(2 * var(--ws-u))}.ws-trade-sides>div{background:#08111fbb;border:1px solid #ffffff35;padding:calc(2 * var(--ws-u));border-radius:10px;display:flex;flex-direction:column;align-items:center;gap:calc(1.2 * var(--ws-u));min-width:0}.ws-trade-sides .wrapped-logo.large{width:calc(16 * var(--ws-u));height:calc(16 * var(--ws-u))}.ws-trade-sides b{font-size:calc(3.2 * var(--ws-u));overflow-wrap:anywhere}.ws-trade-sides span{font-size:calc(3 * var(--ws-u));overflow-wrap:anywhere;width:100%;background:#ffffff10;padding:calc(.8 * var(--ws-u));border-radius:4px}.ws-trade-sides:has(span:nth-child(8)) span{font-size:calc(2.5 * var(--ws-u));padding:0}
