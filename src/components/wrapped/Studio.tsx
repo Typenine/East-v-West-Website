@@ -2,7 +2,7 @@
 import './wrapped.css';
 import { useEffect,useRef,useState,useCallback } from 'react';
 import { createScenes,editionKey,validateEdition,type Edition,type SavedEdition,type Scene,type Snapshot,type Layout } from '@/lib/wrapped/model';
-import { buildTemplate,generateEdition,TEMPLATES,templateUnavailableReason } from '@/lib/wrapped/library';
+import { buildTemplate,generateEdition,TEMPLATES,templateUnavailableReason,replaceSceneMetric } from '@/lib/wrapped/library';
 import Player from './Player';
 import SceneView,{layoutFor} from './SceneView';
 
@@ -62,7 +62,7 @@ export default function Studio({seasons}:{seasons:string[]}){
      let snapshot=original.snapshot,extraFailed=false;
      if(!snapshot.extra?.players||!snapshot.extra?.transactions||!snapshot.extra?.historical){
        setStatus('Loading player, transaction and historical statistics…');
-       try{snapshot={...snapshot,extra:await jsonFetch('/api/admin/wrapped/extra?season='+snapshot.season+'&throughWeek='+snapshot.throughWeek)};}catch{extraFailed=true;}
+       try{snapshot={...snapshot,extra:{...snapshot.extra,...await jsonFetch('/api/admin/wrapped/extra?season='+snapshot.season+'&throughWeek='+snapshot.throughWeek)}};}catch{extraFailed=true;}
      }
      const scenes=response.saved||initial?original.scenes.map(x=>rebuildSavedScene(x,snapshot,original.teamId)):generateEdition(snapshot,original.teamId);
      const edition={...original,snapshot,scenes};
@@ -74,7 +74,7 @@ export default function Studio({seasons}:{seasons:string[]}){
    const w=stateRef.current;if(!w||busy)return;
    setBusy(true);setStatus(extended?'Loading additional statistics…':'Refreshing finalized season data…');
    try{
-     const next:Snapshot=extended?{...w.edition.snapshot,extra:await jsonFetch('/api/admin/wrapped/extra?season='+w.edition.snapshot.season+'&throughWeek='+w.edition.snapshot.throughWeek)}:await jsonFetch('/api/admin/wrapped?season='+w.edition.snapshot.season);
+     const next:Snapshot=extended?{...w.edition.snapshot,extra:{...w.edition.snapshot.extra,...await jsonFetch('/api/admin/wrapped/extra?season='+w.edition.snapshot.season+'&throughWeek='+w.edition.snapshot.throughWeek)}}:await jsonFetch('/api/admin/wrapped?season='+w.edition.snapshot.season);
      const s=w.edition.snapshot,teamId=w.edition.teamId;
      if(!extended&&s.extra&&next.throughWeek===s.throughWeek)next.extra=s.extra;
      if(!extended&&s.extra&&next.throughWeek!==s.throughWeek){next.extra=await jsonFetch('/api/admin/wrapped/extra?season='+next.season+'&throughWeek='+next.throughWeek);}
@@ -90,7 +90,7 @@ export default function Studio({seasons}:{seasons:string[]}){
  const move=(from:string,to:string)=>{if(!e||from===to)return;const items=[...e.scenes],i=items.findIndex(x=>x.id===from),j=items.findIndex(x=>x.id===to);if(i<0||j<0)return;items.splice(j,0,items.splice(i,1)[0]);edit({...e,scenes:items});};
  const undo=()=>{if(!e)return;const past=undoRef.current.pop();if(past){redoRef.current.push(e);edit(past,false);}};
  const redo=()=>{if(!e)return;const next=redoRef.current.pop();if(next){undoRef.current.push(e);edit(next,false);}};
- const changeMetric=(id:string)=>{if(!e||!scene)return;const x=buildTemplate(id,e.snapshot,e.teamId);if(x)edit({...e,scenes:e.scenes.map(old=>old.id===scene.id?{...x,id:scene.id,metric:id,seconds:scene.seconds}:old)});};
+ const changeMetric=(id:string)=>{if(!e||!scene)return;const x=replaceSceneMetric(scene,id,e.snapshot,e.teamId);if(x!==scene)edit({...e,scenes:e.scenes.map(old=>old.id===scene.id?x:old)});};
  const openPreview=(from:number)=>{setPreviewFrom(from);setPreview(true);};
  const restore=async(revision:number)=>{if(!e||!window.confirm('Restore revision '+revision+' as a new draft?'))return;setBusy(true);try{const response=await jsonFetch(target(e)+'&version='+revision);edit(validateEdition(response.edition));setHistoryOpen(false);}catch(err){setStatus(msg(err));}finally{setBusy(false);}};
  const publish=async(action:'publish'|'unpublish')=>{
