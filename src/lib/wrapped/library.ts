@@ -48,6 +48,7 @@ export const TEMPLATES:Template[]=[
  {id:"quiet",name:"The Quiet Ones",category:"Transactions",layout:"grid",description:"Fewest completed trade, waiver and free-agent transactions"},
  {id:"playoffpush",name:"Playoff Push",category:"Analytics",layout:"grid",description:"Provisional top-seven changes in final four completed weeks (2026)"},
  {id:"standingsrace",name:"Animated Standings",category:"Analytics",layout:"line",description:"Weekly cumulative standings rank of leading franchises"},
+ {id:'tradefeature',name:'Blockbuster Trade',category:'Transactions',layout:'duel',description:'Highest-valued two-team deal with assets received on both sides'},
  {id:'outro',name:'Closing lockup',category:'Story',layout:'closing',description:'Closing title and branding'},
 ];
 const signed=(n:number)=>(n>=0?'+':'')+points(n);
@@ -209,6 +210,11 @@ export function buildTemplate(id:string,s:Snapshot,teamId?:number):Scene|null{
    if(!x)return null;
    const franchise=team(x.teamId);
    return {...scene,brand:franchise.brand,title:t?'YOUR SCHEDULE LUCK':id==='luckiest'?'LUCKIEST TEAM':'UNLUCKIEST TEAM',value:signed(x.luck),caption:franchise.brand.name+' · Wins above/below expectation',note:'50% historical · 50% all-play',series:[{label:'Actual wins',value:franchise.wins+franchise.ties*.5},{label:'Expected wins',value:x.expected}]};
+ }
+ if(id==='tradefeature'){
+   const x=[...(s.extra?.tradeValues?.items??[])].filter(x=>x.teams.length===2&&x.sides?.length===2&&x.sides.every(y=>y.assets.length>0&&y.assets.length<=12)&&(!t||x.teams.includes(t.id))).sort((a,b)=>b.value-a.value)[0];
+   if(!x?.sides)return null;
+   return {...scene,type:'match',brand:team(x.teams[0]).brand,opponent:team(x.teams[1]).brand,value:Math.round(x.value).toLocaleString('en-US'),tradeSides:x.sides.map(y=>({brand:team(y.teamId).brand,assets:y.assets})),caption:'Week '+x.week+' · Combined current asset value',note:'Current Trade Analyzer values; draft picks use mid-tier estimates',seconds:12};
  }
  if(id==='bigtrades'){
    const data=s.extra?.tradeValues;if(!data)return null;
