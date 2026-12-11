@@ -1,8 +1,10 @@
 import { cookies } from 'next/headers';
 import { isAdminCookieValue } from '@/lib/auth/admin';
 import { CURRENT_SEASON,getLeagueIdForSeason } from '@/lib/constants/league';
-import { getLeague,getTeamsData,getLeagueTransactions,getLeagueMatchups,getAllPlayersCached,getLeagueDrafts,getDraftPicks } from '@/lib/utils/sleeper-api';
+import { getLeague,getTeamsData,getLeagueTransactions,getLeagueMatchups,getAllPlayersCached,getLeagueDrafts,getDraftPicks,getSeasonAwardsUsingLeagueScoring } from '@/lib/utils/sleeper-api';
 import { getLeagueStatsDatasetV2 } from '@/lib/stats/league-stats-v2';
+import { calculateHistoricalLuck } from '@/lib/fantasy/historical-luck';
+import { getTradeValues } from '@/lib/trade-analyzer/values';
 import type { ExtraData } from '@/lib/wrapped/model';
 export const runtime='nodejs';export const dynamic='force-dynamic';export const maxDuration=60;
 const reply=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}});
@@ -17,10 +19,14 @@ export async function GET(req:Request){
   const cutoff=Number(settings.playoff_week_start??settings.playoff_start_week??15)-1;
   const finalized=season===CURRENT_SEASON?Math.min(cutoff,...teams.map(t=>t.wins+t.losses+(t.ties??0))):cutoff;
   if(teams.length!==12||throughWeek>finalized)return reply({error:'Snapshot includes an unfinalized or incomplete week'},409);
-  const warnings:string[]=[],extra:ExtraData={warnings};
+  const warnings:string[]=[],extra:ExtraData={warnings,schemaVersion:2};
   const weeks=Array.from({length:throughWeek},(_,i)=>i+1),ids=new Set(teams.map(t=>t.rosterId));
+  const rawTransactions=()=>Promise.all(weeks.map(async w=>({w,rows:await getLeagueTransactions(id!,w,opts)})));
+  const transactionBatches=rawTransactions();
+  const playerMetadata=getAllPlayersCached(undefined,{...opts,timeoutMs:15000});
+  const statsDataset=getLeagueStatsDatasetV2();
   async function transactions(){
-   const batches=await Promise.all(weeks.map(async w=>({w,rows:await getLeagueTransactions(id!,w,opts)})));
+   const batches=await transactionBatches;
    const seen=new Set<string>();const out:NonNullable<ExtraData['transactions']>=[];
    for(const {w,rows} of batches){if(!Array.isArray(rows))throw new Error('Invalid transaction data');for(const t of rows){
      if(!['complete','completed'].includes(String(t.status).toLowerCase())||!['trade','waiver','free_agent'].includes(t.type)||seen.has(t.transaction_id))continue;
@@ -35,7 +41,7 @@ export async function GET(req:Request){
    return out;
   }
   async function players(){
-   const [metadata,matchups,drafts]=await Promise.all([getAllPlayersCached(undefined,{...opts,timeoutMs:15000}),Promise.all(weeks.map(w=>getLeagueMatchups(id!,w,opts))),getLeagueDrafts(id!,opts).catch(()=>null)]);
+   const [metadata,matchups,drafts]=await Promise.all([playerMetadata,Promise.all(weeks.map(w=>getLeagueMatchups(id!,w,opts))),getLeagueDrafts(id!,opts).catch(()=>null)]);
    let draftTeams:Map<string,number>|null=null;
    if(drafts){try{const picks=await Promise.all(drafts.filter(d=>d.status==='complete'&&String(d.season)===season).map(d=>getDraftPicks(d.draft_id,opts)));draftTeams=new Map(picks.flat().map(x=>[x.player_id,x.roster_id]));}catch{warnings.push('Draft contribution data unavailable.');}}else warnings.push('Draft contribution data unavailable.');
    const result=new Map<string,NonNullable<ExtraData['players']>[number]>();
@@ -56,12 +62,64 @@ export async function GET(req:Request){
    return [...result.values()].map(x=>({...x,points:Math.round(x.points*100)/100}));
   }
   async function history(){
-   const data=await getLeagueStatsDatasetV2();
+   const data=await statsDataset;
    const years=data.seasons.filter(y=>Number(y)<Number(season));if(!years.length)return [];
    for(const y of years){const rows=data.seasonTeams.filter(t=>t.season===y);if(rows.length!==12||rows.some(t=>t.wins+t.losses+t.ties<13))throw new Error('Incomplete prior season '+y);}
    return data.seasonTeams.filter(t=>years.includes(t.season)).map(t=>({season:t.season,teamName:t.teamName,points:t.pointsFor,wins:t.wins,games:t.wins+t.losses+t.ties}));
   }
-  const [tx,pl,hi]=await Promise.allSettled([transactions(),players(),history()]);
+  async function awards(){
+    const result=await getSeasonAwardsUsingLeagueScoring(season,id!,throughWeek,opts);
+    if(result.throughWeek!==throughWeek||!result.mvp.length||!result.roy.length)throw new Error('Official award data unavailable');
+    return {mvp:result.mvp,roy:result.roy};
+  }
+  async function luck(){
+    const [data,referenceTeams]=await Promise.all([statsDataset,season===CURRENT_SEASON?Promise.resolve(teams):getTeamsData(getLeagueIdForSeason(CURRENT_SEASON)!,opts)]);
+    if(referenceTeams.length!==12)throw new Error('Incomplete current reference records');
+    const referenceThroughWeek=Math.min(14,...referenceTeams.map(t=>t.wins+t.losses+(t.ties??0)));
+    const report=calculateHistoricalLuck(data.games,season,throughWeek,teams.length,{season:CURRENT_SEASON,throughWeek:referenceThroughWeek});
+    return report.teams.map(t=>({teamId:t.rosterId,expected:t.combinedExpected,luck:t.combinedLuck}));
+  }
+  async function waiverClaims(){
+    const [batches,metadata]=await Promise.all([transactionBatches,playerMetadata]);
+    const seen=new Set<string>(),claims:NonNullable<ExtraData['waiverClaims']>=[];
+    for(const {w,rows} of batches)for(const t of rows){
+      if(t.type!=='waiver'||!['complete','completed'].includes(String(t.status).toLowerCase())||seen.has(t.transaction_id))continue;
+      seen.add(t.transaction_id);
+      const adds=Object.entries(t.adds??{}),bid=Number(t.settings?.waiver_bid??0);
+      if(bid<=0)continue;
+      // A multi-player transaction does not establish an individual player's bid.
+      if(adds.length!==1||!Number.isFinite(bid))continue;
+      const [pid,teamId]=adds[0],p=metadata[pid];
+      if(!p||!ids.has(teamId))throw new Error('Unresolved paid waiver claim');
+      const name=[p.first_name,p.last_name].filter(Boolean).join(' ').trim();
+      if(!name)throw new Error('Unresolved waiver player name');
+      claims.push({id:t.transaction_id,playerId:pid,name,teamId,week:w,faab:bid});
+    }
+    return claims;
+  }
+  async function tradeValues(){
+    const [batches,values]=await Promise.all([transactionBatches,getTradeValues()]);
+    const seen=new Set<string>(),items:NonNullable<ExtraData['tradeValues']>['items']=[];let eligible=0;
+    for(const {w,rows} of batches)for(const t of rows){
+      if(t.type!=='trade'||!['complete','completed'].includes(String(t.status).toLowerCase())||seen.has(t.transaction_id))continue;
+      seen.add(t.transaction_id);eligible++;
+      const playerIds=Object.keys(t.adds??{}),picks=t.draft_picks??[];
+      const assets=[...playerIds.map(pid=>values[pid]),...picks.map(p=>values['PICK_'+p.season+'_'+p.round+'_MID'])];
+      // Do not rank incomplete trades as if the missing assets were worth zero.
+      if(!assets.length||assets.some(a=>!a||!Number.isFinite(a.value)))continue;
+      const names=assets.map(a=>a.name);
+      const value=assets.reduce((n,a)=>n+a.value,0);
+      const tradeTeams=[...new Set(t.roster_ids)].filter(r=>ids.has(r));
+      if(tradeTeams.length<2)continue;
+      items.push({id:t.transaction_id,week:w,teams:tradeTeams,value,assets:names.join(' / ').slice(0,175)});
+    }
+    return {valuedAt:new Date().toISOString(),eligible,items};
+  }
+  const [tx,pl,hi,aw,lu,wa,tr]=await Promise.allSettled([transactions(),players(),history(),awards(),luck(),waiverClaims(),tradeValues()]);
+  if(aw.status==='fulfilled')extra.awards=aw.value;else warnings.push('Official MVP/ROY data unavailable.');
+  if(lu.status==='fulfilled')extra.luck=lu.value;else warnings.push('Combined historical and all-play luck unavailable.');
+  if(wa.status==='fulfilled')extra.waiverClaims=wa.value;else warnings.push('Paid waiver claim details unavailable.');
+  if(tr.status==='fulfilled')extra.tradeValues=tr.value;else warnings.push('Trade Analyzer valuations unavailable.');
   if(tx.status==='fulfilled')extra.transactions=tx.value;else {console.warn('[wrapped] transactions',tx.reason);warnings.push('Transactions incomplete; transaction templates are disabled. Retry additional data.');}
   if(pl.status==='fulfilled')extra.players=pl.value;else {console.warn('[wrapped] players',pl.reason);warnings.push('Starter scoring or player identities incomplete; MVP, ROY and player records are disabled. Retry additional data.');}
   if(hi.status==='fulfilled')extra.historical=hi.value;else {console.warn('[wrapped] history',hi.reason);warnings.push('Historical statistics unavailable; historical comparisons are disabled.');}
