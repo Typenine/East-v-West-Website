@@ -17,20 +17,36 @@ function SeriesChart({scene,columns=false}:{scene:Scene;columns?:boolean}){
  if(columns)return <div className="ws-columns">{data.map((d,i)=><div className="ws-col" key={i}><strong>{data.length<=7?points(d.value):''}</strong><div className="ws-col-track"><i style={{height:Math.max(1,scale(d.value)*100)+'%',animationDelay:i*70+'ms'}}/></div><span>{d.label}</span></div>)}</div>;
  return <svg viewBox="0 0 300 174" className="ws-line" role="img" aria-label={data.map(d=>d.label+': '+points(d.value)).join(', ')}>{[28,67,106,144].map(y=><line key={y} x1="15" x2="285" y1={y} y2={y} stroke="#ffffff24" strokeDasharray="3 4"/>)}<polygon points={['20,144',...xs.map((x,i)=>x+','+ys[i]),'280,144'].join(' ')} fill="var(--ws-accent)" opacity=".15"/><polyline points={xs.map((x,i)=>x+','+ys[i]).join(' ')} stroke="var(--ws-accent)" strokeWidth="4" strokeLinejoin="round" fill="none" pathLength="1" className="ws-line-path"/>{data.map((d,i)=><g key={i}><circle cx={xs[i]} cy={ys[i]} r="3" fill="white"/>{(i===0||i===data.length-1||data.length<=6)&&<text x={xs[i]} y="164" fontSize="8" fill="white" textAnchor="middle">{d.label}</text>}</g>)}</svg>;
 }
+function PlayerPortrait({id,brand}:{id:string;brand:Brand}){
+ const [failed,setFailed]=useState(false);
+ if(failed)return <Logo brand={brand} large/>;
+ return <div className="ws-player-portrait"><img src={'https://sleepercdn.com/content/nfl/players/'+id+'.jpg'} alt="" crossOrigin="anonymous" onError={()=>setFailed(true)}/><Logo brand={brand}/></div>;
+}
+function StandingsRace({race}:{race:NonNullable<Scene['race']>}){
+ const length=Math.max(1,...race.map(r=>r.values.length));
+ const x=(i:number)=>35+i*240/Math.max(1,length-1),y=(rank:number)=>18+(rank-1)*17;
+ return <div className="ws-race">
+ <svg viewBox="0 0 300 225" role="img" aria-label={race.map(r=>r.brand.name+': '+r.values.join(', ')).join('; ')}>
+ {[1,4,7,12].map(n=><g key={n}><line x1="35" x2="275" y1={y(n)} y2={y(n)} stroke="#ffffff30" strokeDasharray="3 4"/><text x="25" y={y(n)+3} textAnchor="end" fill="#fff" fontSize="9">#{n}</text></g>)}
+ {race.map((r,i)=><g key={r.brand.name}><polyline points={r.values.map((n,j)=>x(j)+','+y(n)).join(' ')} stroke={r.brand.accent??r.brand.secondary} strokeWidth="4" strokeLinejoin="round" strokeLinecap="round" fill="none" pathLength="1" className="ws-line-path" style={{animationDelay:i*170+'ms'}}/><circle cx={x(r.values.length-1)} cy={y(r.values[r.values.length-1])} r="4" fill="#fff"/></g>)}
+ <text x="35" y="219" fill="#fff" fontSize="9">W1</text><text x="275" y="219" fill="#fff" textAnchor="end" fontSize="9">W{length}</text>
+ </svg><div className="ws-race-legend">{race.map(r=><div key={r.brand.name}><Logo brand={r.brand}/><span>{r.brand.name}</span><b>#{r.values[r.values.length-1]}</b></div>)}</div></div>;
+}
 export default function SceneView({snapshot,scene}:{snapshot:SceneSnapshot;scene:Scene}){
  const brand=scene.brand??snapshot.league, layout=layoutFor(scene), max=Math.max(1,...(scene.rows??[]).map(r=>r.value));
  const style={'--ws-primary':scene.color??brand.primary,'--ws-secondary':brand.secondary,'--ws-accent':brand.accent??brand.secondary} as React.CSSProperties;
+ const category=scene.record?'record':['player','rookie','playerhigh','draftsteal','waiversteal','carryjob','benchregret'].includes(scene.metric??'')?'awards':['bigtrades','trades','tradefrenzy','waivers','expensivewaivers','faab'].includes(scene.metric??'')?'transactions':['rivalry','close','shootout','blowout','heartbreaker','robbery'].includes(scene.metric??'')?'matchups':'classic';
  const value=scene.value?<div className="wrapped-number"><Counter value={scene.value} animate={scene.animation==='count'}/></div>:null;
- return <div className={'ws-art ws-layout-'+layout+' ws-animation-'+(scene.animation??'pop')+' ws-transition-'+(scene.transition??'slide')} style={style}>
+ return <div className={'ws-art ws-theme-'+category+' ws-layout-'+layout+' ws-animation-'+(scene.animation??'pop')+' ws-transition-'+(scene.transition??'slide')} style={style}>
   <div className="ws-pattern" aria-hidden="true"/><div className="ws-topline"><Logo brand={snapshot.league}/><span>EVW / {snapshot.season}</span><span>{snapshot.throughWeek<snapshot.regularWeeks?'SEASON IN PROGRESS':'REGULAR SEASON'}</span></div>
   <div className="ws-main">
-   {(layout==='cover'||layout==='closing'||layout==='award'||layout==='record')&&<div className="ws-emblem"><Logo brand={brand} large/></div>}
-   {layout==='award'&&<span className="ws-kicker">SEASON SPOTLIGHT</span>}
+   {(layout==='cover'||layout==='closing'||layout==='award'||layout==='record')&&<div className="ws-emblem">{scene.playerId?<PlayerPortrait key={scene.playerId} id={scene.playerId} brand={brand}/>:<Logo brand={brand} large/>}</div>}
+   {(layout==='award'||scene.record)&&<span className="ws-kicker">{scene.record?'ALL-TIME LEAGUE RECORD':'SEASON SPOTLIGHT'}</span>}
    <h2>{scene.title}</h2>
    {layout==='duel'&&scene.opponent&&<div className="wrapped-duel"><div><Logo brand={brand} large/><b>{scene.series?.[0]?points(scene.series[0].value):brand.name}</b></div><strong>VS</strong><div><Logo brand={scene.opponent} large/><b>{scene.series?.[1]?points(scene.series[1].value):scene.opponent.name}</b></div></div>}
    {layout==='ring'?<div className="ws-ring" style={{background:'conic-gradient(var(--ws-accent) '+Math.max(0,Math.min(100,scene.series?.[0]?.value??100))+'%,#ffffff20 0)'}}><div>{value}</div></div>:['columns','line','timeline','bars','grid','podium'].includes(layout)?null:value}
-   {scene.rows&&['bars','grid','podium'].includes(layout)&&<div className={'wrapped-rankings ws-'+layout+(scene.metric==='weekly'?' ws-weekly-ranks':'')+(scene.rows.some(r=>r.detail)?' ws-story-ranks':'')}>{scene.rows.map((r,i)=><div key={r.brand.name+':'+i} className="wrapped-rank" style={{animationDelay:i*120+'ms'}}><Logo brand={r.brand}/><div><div className="wrapped-rank-label"><span>{r.label} {r.heading??r.brand.name}</span><strong>{r.display??(scene.metric==='weekly'?r.value.toLocaleString('en-US',{maximumFractionDigits:2}):points(r.value))}</strong></div>{r.detail&&<div className="ws-rank-detail">{r.detail}</div>}{layout==='bars'&&<div className="wrapped-track"><div style={{width:Math.max(0,r.value/max*100)+'%',background:r.brand.primary}}/></div>}</div></div>)}</div>}
-   {layout==='line'&&<SeriesChart scene={scene}/>}
+   {scene.rows&&['bars','grid','podium'].includes(layout)&&<div className={'wrapped-rankings ws-'+layout+(scene.metric==='weekly'?' ws-weekly-ranks':'')+(scene.rows.some(r=>r.detail)?' ws-story-ranks':'')}>{scene.rows.map((r,i)=><div key={r.brand.name+':'+i} className="wrapped-rank" style={{animationDelay:(scene.metric==='weekly'||layout==='bars'||layout==='podium'?(scene.rows!.length-1-i)*240:i*160)+'ms'}}><Logo brand={r.brand}/><div><div className="wrapped-rank-label"><span>{r.label} {r.heading??r.brand.name}</span><strong>{r.display??(scene.metric==='weekly'?r.value.toLocaleString('en-US',{maximumFractionDigits:2}):points(r.value))}</strong></div>{r.detail&&<div className="ws-rank-detail">{r.detail}</div>}{layout==='bars'&&<div className="wrapped-track"><div style={{width:Math.max(0,r.value/max*100)+'%',background:r.brand.primary}}/></div>}</div></div>)}</div>}
+   {layout==='line'&&(scene.race?<StandingsRace race={scene.race}/>:<SeriesChart scene={scene}/>)}
    {(layout==='columns'||layout==='timeline')&&<SeriesChart scene={scene} columns/>}
    {layout==='split'&&<div className="ws-split">{scene.series?.map((d,i)=><div key={i}><span>{d.label}</span><strong>{points(d.value)}</strong></div>)}</div>}
    <p>{scene.caption}</p>{scene.note&&<small>{scene.note}</small>}
