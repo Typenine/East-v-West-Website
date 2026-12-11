@@ -95,7 +95,7 @@ export function buildTemplate(id:string,s:Snapshot,teamId?:number):Scene|null{
  }
  if(id==='benchregret'||id==='carryjob'){
    const list=id==='benchregret'?s.extra?.benchHighs:s.extra?.carryJobs;if(!list?.length)return null;
-   const score=(x:typeof list[number])=>'share' in x?x.share:x.points;
+   const score=(x:typeof list[number]):number=>'share' in x&&typeof x.share==='number'?x.share:x.points;
    const x=[...list].filter(x=>!t||x.teamId===t.id).sort((a,b)=>score(b)-score(a))[0];if(!x)return null;
    return {...scene,brand:team(x.teamId).brand,playerId:/^\d+$/.test(x.id)?x.id:undefined,value:id==='carryjob'?score(x).toFixed(1)+'%':points(x.points),caption:x.name+' · '+team(x.teamId).brand.name+' · Week '+x.week,note:id==='carryjob'?points(x.points)+' starter points':'Points from a non-starter'};
  }
