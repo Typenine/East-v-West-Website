@@ -7,6 +7,6 @@ import '@/components/wrapped/wrapped.css';
 
 export const dynamic='force-dynamic';
 export default async function WrappedStudioPage(){
-  if(!process.env.EVW_ADMIN_SECRET?.trim() || !isAdminCookieValue((await cookies()).get('evw_admin')?.value)) notFound();
+  if(!isAdminCookieValue((await cookies()).get('evw_admin')?.value)) notFound();
   return <Studio seasons={[CURRENT_SEASON,...Object.keys(LEAGUE_IDS.PREVIOUS).sort().reverse()]}/>;
 }
