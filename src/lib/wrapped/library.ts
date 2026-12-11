@@ -43,7 +43,7 @@ export function buildTemplate(id:string,s:Snapshot,teamId?:number):Scene|null{
  const winRank=[...s.teams].sort((a,b)=>b.wins-a.wins||b.points-a.points);
  const rows=scoreRank.map((x,i)=>({brand:x.brand,label:'#'+(i+1),value:x.points}));
  const selectedRows=(r:typeof rows)=>t&&!r.slice(0,5).some(x=>x.brand.name===t.brand.name)?[...r.slice(0,4),r.find(x=>x.brand.name===t.brand.name)!]:r.slice(0,5);
- const allplay=teamRows.map(x=>({team:x.team,expected:x.series.reduce((sum,g)=>{const opponents=teamRows.filter(y=>y.team.id!==x.team.id).map(y=>y.series.find(z=>z.week===g.week)?.value).filter((v):v is number=>v!==undefined);return sum+(opponents.reduce((n,v)=>n+(g.value>v?1:g.value===v?.5:0),0)/Math.max(1,opponents.length));},0)}));
+ const allplay=teamRows.map(x=>({team:x.team,expected:x.series.reduce((sum,g)=>{const opponents=teamRows.filter(y=>y.team.id!==x.team.id).map(y=>y.series.find(z=>z.week===g.week)?.value).filter((v):v is number=>v!==undefined);return sum+(opponents.reduce((n,v)=>n+(g.value>v?1:g.value===v?0.5:0),0)/Math.max(1,opponents.length));},0)}));
  const weekly=Array.from({length:s.throughWeek},(_,i)=>{const values=teamRows.filter(x=>!t||x.team.id===t.id).map(x=>x.series.find(y=>y.week===i+1)?.value).filter((v):v is number=>v!==undefined);return {label:'W'+(i+1),value:id==='weekly'?Math.max(...values):values.reduce((n,v)=>n+v,0)/Math.max(1,values.length)}});
  if(id==='intro'||id==='outro')return {...scene,type:id,title:id==='intro'?s.season+' WRAPPED':'THAT’S A WRAP',caption:brand.name+' · Regular season',seconds:5};
  if(id==='quote')return {...scene,title:'A SEASON TO REMEMBER',caption:'Add your own commentary.',value:undefined};
