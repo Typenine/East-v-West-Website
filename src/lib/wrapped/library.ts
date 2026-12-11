@@ -32,6 +32,22 @@ export const TEMPLATES:Template[]=[
  {id:'expensivewaivers',name:'Most expensive waiver pickups',category:'Transactions',layout:'grid',description:'Top five distinct players by largest successful FAAB bid'},
  {id:'luckiest',name:'Luckiest team',category:'Analytics',layout:'split',description:'Most wins above the combined historical and all-play expectation'},
  {id:'unluckiest',name:'Unluckiest team',category:'Analytics',layout:'split',description:'Most wins below the combined historical and all-play expectation'},
+ {id:"heartbreaker",name:"The Heartbreaker",category:"Matchups",layout:"duel",description:"Highest-scoring losing team in a game"},
+ {id:"robbery",name:"Highway Robbery",category:"Matchups",layout:"duel",description:"Lowest-scoring winning team in a game"},
+ {id:"gauntlet",name:"The Gauntlet",category:"Analytics",layout:"award",description:"Most points scored against a franchise"},
+ {id:"easyroad",name:"The Easy Road",category:"Analytics",layout:"award",description:"Fewest points scored against a franchise"},
+ {id:"feast",name:"Feast or Famine",category:"Analytics",layout:"award",description:"Highest weekly scoring standard deviation"},
+ {id:"latebloomer",name:"Late Bloomer",category:"Analytics",layout:"award",description:"Largest increase in average weekly scoring"},
+ {id:"collapse",name:"The Collapse",category:"Analytics",layout:"award",description:"Largest decline in average weekly scoring"},
+ {id:"draftsteal",name:"Draft Steal",category:"Draft",layout:"award",description:"Starter points multiplied by overall draft slot; favors later productive picks"},
+ {id:"waiversteal",name:"Waiver Steal",category:"Transactions",layout:"award",description:"Starter points after claim per FAAB dollar, with a $1 floor"},
+ {id:"recordbreak",name:"Franchise History",category:"History",layout:"award",description:"Highest team game compared with previous regular-season league record"},
+ {id:"benchregret",name:"The Bench Regret",category:"Players",layout:"award",description:"Highest bench score in a single week"},
+ {id:"carryjob",name:"The Carry Job",category:"Players",layout:"award",description:"Largest share of a positive team score from one starter"},
+ {id:"tradefrenzy",name:"Trade Frenzy",category:"Transactions",layout:"bars",description:"Most completed trades by franchise"},
+ {id:"quiet",name:"The Quiet Ones",category:"Transactions",layout:"grid",description:"Fewest completed trade, waiver and free-agent transactions"},
+ {id:"playoffpush",name:"Playoff Push",category:"Analytics",layout:"grid",description:"Provisional top-seven changes in final four completed weeks (2026)"},
+ {id:"standingsrace",name:"Animated Standings",category:"Analytics",layout:"line",description:"Weekly cumulative standings rank of leading franchises"},
  {id:'outro',name:'Closing lockup',category:'Story',layout:'closing',description:'Closing title and branding'},
 ];
 const signed=(n:number)=>(n>=0?'+':'')+points(n);
@@ -48,6 +64,69 @@ export function buildTemplate(id:string,s:Snapshot,teamId?:number):Scene|null{
  const rows=scoreRank.map((x,i)=>({brand:x.brand,label:'#'+(i+1),value:x.points}));
  const selectedRows=(r:typeof rows)=>t&&!r.slice(0,5).some(x=>x.brand.name===t.brand.name)?[...r.slice(0,4),r.find(x=>x.brand.name===t.brand.name)!]:r.slice(0,5);
  const allplay=teamRows.map(x=>({team:x.team,expected:x.series.reduce((sum,g)=>{const opponents=teamRows.filter(y=>y.team.id!==x.team.id).map(y=>y.series.find(z=>z.week===g.week)?.value).filter((v):v is number=>v!==undefined);return sum+(opponents.reduce((n,v)=>n+(g.value>v?1:g.value===v?0.5:0),0)/Math.max(1,opponents.length));},0)}));
+ const scope=t?s.teams.filter(x=>x.id===t.id):s.teams;
+ const weeklyGames=games.flatMap(m=>[{teamId:m.a,opponent:m.b,score:m.scoreA,against:m.scoreB,week:m.week},{teamId:m.b,opponent:m.a,score:m.scoreB,against:m.scoreA,week:m.week}]).filter(x=>!t||x.teamId===t.id);
+ const standings=(week:number)=>s.teams.map(x=>{
+   const g=s.matches.filter(m=>m.week<=week&&(m.a===x.id||m.b===x.id));
+   const wins=g.reduce((n,m)=>{const d=(m.a===x.id?1:-1)*(m.scoreA-m.scoreB);return n+(d>0?1:d===0?.5:0)},0);
+   const pf=g.reduce((n,m)=>n+(m.a===x.id?m.scoreA:m.scoreB),0);
+   return {team:x,wins,pf};
+ }).sort((a,b)=>b.wins-a.wins||b.pf-a.pf||a.team.id-b.team.id);
+ if(id==='heartbreaker'||id==='robbery'){
+   const x=weeklyGames.filter(g=>id==='heartbreaker'?g.score<g.against:g.score>g.against).sort((a,b)=>id==='heartbreaker'?b.score-a.score:a.score-b.score)[0];if(!x)return null;
+   return {...scene,type:'match',brand:team(x.teamId).brand,opponent:team(x.opponent).brand,value:points(x.score),caption:team(x.teamId).brand.name+' · Week '+x.week+' · '+(id==='heartbreaker'?'Lost despite this score':'Won with this score'),series:[{label:team(x.teamId).brand.name,value:x.score},{label:team(x.opponent).brand.name,value:x.against}],seconds:8};
+ }
+ if(id==='gauntlet'||id==='easyroad'){
+   const x=[...scope].sort((a,b)=>id==='gauntlet'?b.against-a.against:a.against-b.against)[0];
+   return {...scene,brand:x.brand,value:points(x.against/s.throughWeek),caption:x.brand.name+' · Opponent points per game',note:points(x.against)+' total points against'};
+ }
+ if(id==='feast'){
+   const scores=teamRows.filter(x=>!t||x.team.id===t.id).map(x=>{const mean=x.series.reduce((n,g)=>n+g.value,0)/x.series.length;return {team:x.team,sd:Math.sqrt(x.series.reduce((n,g)=>n+(g.value-mean)**2,0)/x.series.length)};}).sort((a,b)=>b.sd-a.sd);
+   return {...scene,brand:scores[0].team.brand,value:points(scores[0].sd),caption:scores[0].team.brand.name+' · Weekly scoring standard deviation'};
+ }
+ if(id==='latebloomer'||id==='collapse'){
+   if(s.throughWeek<4)return null;
+   const half=Math.floor(s.throughWeek/2);
+   const avg=(x:{value:number}[])=>x.reduce((n,g)=>n+g.value,0)/x.length;
+   const changes=teamRows.filter(x=>!t||x.team.id===t.id).map(x=>({team:x.team,first:avg(x.series.slice(0,half)),last:avg(x.series.slice(half))})).sort((a,b)=>id==='latebloomer'?(b.last-b.first)-(a.last-a.first):(a.last-a.first)-(b.last-b.first));
+   const x=changes[0],delta=x.last-x.first;if(!t&&(id==='latebloomer'?delta<=0:delta>=0))return null;
+   return {...scene,layout:'split',brand:x.team.brand,value:signed(delta),caption:x.team.brand.name+' · Change in points per game',series:[{label:'First half',value:x.first},{label:'Second half',value:x.last}]};
+ }
+ if(id==='benchregret'||id==='carryjob'){
+   const list=id==='benchregret'?s.extra?.benchHighs:s.extra?.carryJobs;if(!list?.length)return null;
+   const score=(x:typeof list[number])=>'share' in x?x.share:x.points;
+   const x=[...list].filter(x=>!t||x.teamId===t.id).sort((a,b)=>score(b)-score(a))[0];if(!x)return null;
+   return {...scene,brand:team(x.teamId).brand,playerId:/^\d+$/.test(x.id)?x.id:undefined,value:id==='carryjob'?score(x).toFixed(1)+'%':points(x.points),caption:x.name+' · '+team(x.teamId).brand.name+' · Week '+x.week,note:id==='carryjob'?points(x.points)+' starter points':'Points from a non-starter'};
+ }
+ if(id==='draftsteal'){
+   const x=[...(s.extra?.players??[])].filter(x=>x.drafted&&x.rookie&&x.draftSlot&&x.points>0&&(!t||x.teamId===t.id)).sort((a,b)=>b.points*b.draftSlot!-a.points*a.draftSlot!)[0];if(!x)return null;
+   return {...scene,brand:team(x.teamId).brand,playerId:/^\d+$/.test(x.id)?x.id:undefined,value:points(x.points),caption:x.name+' · Pick '+x.draftSlot+' overall',note:'Steal index = starter points × draft slot'};
+ }
+ if(id==='waiversteal'){
+   const x=[...(s.extra?.waiverReturns??[])].filter(x=>!t||x.teamId===t.id).sort((a,b)=>b.points/Math.max(1,b.faab)-a.points/Math.max(1,a.faab))[0];if(!x)return null;
+   return {...scene,brand:team(x.teamId).brand,playerId:/^\d+$/.test(x.id)?x.id:undefined,value:points(x.points),caption:x.name+' · '+team(x.teamId).brand.name+' · FAAB '+x.faab,note:'Starter points after claim · '+points(x.points/Math.max(1,x.faab))+' per FAAB dollar ($1 floor)'};
+ }
+ if(id==='recordbreak'){
+   const prior=s.extra?.priorTeamHigh;if(prior===undefined||t)return null;
+   const x=[...s.teams].sort((a,b)=>b.high-a.high)[0];
+   return {...scene,title:x.high>prior?'NEW LEAGUE RECORD':'CHASING HISTORY',brand:x.brand,value:points(x.high),caption:x.brand.name+' · Week '+x.highWeek,note:'Previous regular-season game record: '+points(prior),record:x.high>prior};
+ }
+ if(id==='tradefrenzy'||id==='quiet'){
+   const tx=s.extra?.transactions;if(!tx)return null;
+   const list=s.teams.map(x=>({brand:x.brand,label:'',value:tx.filter(v=>v.teams.includes(x.id)&&(id!=='tradefrenzy'||v.type==='trade')).length})).sort((a,b)=>id==='quiet'?a.value-b.value:b.value-a.value);
+   return rank(selectedRows(list.map((x,i)=>({...x,label:'#'+(i+1),display:String(x.value)}))),id==='quiet'?'Fewest completed transactions':'Completed trades by franchise');
+ }
+ if(id==='standingsrace'){
+   const ordered=standings(s.throughWeek);const chosen=t?[ordered.find(x=>x.team.id===t.id)!]:ordered.slice(0,5);
+   const race=chosen.map(x=>({brand:x.team.brand,values:Array.from({length:s.throughWeek},(_,i)=>standings(i+1).findIndex(y=>y.team.id===x.team.id)+1)}));
+   return {...scene,title:'THE STANDINGS RACE',race,caption:t?'Your weekly standings position':'Final top five · Weekly standings positions',note:'Record, then cumulative points as tiebreaker',seconds:12};
+ }
+ if(id==='playoffpush'){
+   if(s.season!=='2026'||s.throughWeek<4)return null;
+   const start=s.throughWeek-3,old=standings(start).slice(0,7),now=standings(s.throughWeek).slice(0,7);
+   const changed=[...now.filter(x=>!old.some(y=>y.team.id===x.team.id)).map(x=>({x,entered:true})),...old.filter(x=>!now.some(y=>y.team.id===x.team.id)).map(x=>({x,entered:false}))].filter(x=>!t||x.x.team.id===t.id);
+   return {...scene,type:'ranking',title:'THE PLAYOFF PUSH',rows:changed.map(({x,entered})=>({brand:x.team.brand,label:'',value:entered?1:0,heading:x.team.brand.name,display:entered?'IN':'OUT',detail:'Top-seven position change'})),caption:'W'+start+' to W'+s.throughWeek+' · '+(changed.length?'Provisional top-seven changes':'No top-seven changes'),note:'Standings only; not official clinching scenarios'};
+ }
  if(id==='intro'||id==='outro')return {...scene,type:id,title:id==='intro'?s.season+' WRAPPED':'THAT’S A WRAP',caption:brand.name+' · Regular season',seconds:5};
  if(id==='quote')return {...scene,title:'A SEASON TO REMEMBER',caption:'Add your own commentary.',value:undefined};
  if(id==='points')return {...scene,title:'POINTS ON THE BOARD',value:points(t?t.points:s.teams.reduce((n,x)=>n+x.points,0)),caption:t?'Your regular-season points':'Total regular-season points',animation:'count'};
@@ -57,7 +136,7 @@ export function buildTemplate(id:string,s:Snapshot,teamId?:number):Scene|null{
  if(id==='podium')return {...rank(rows.slice(0,3),'Top three by points scored'),title:'THE SCORING PODIUM'};
  if(id==='wins')return rank(selectedRows(winRank.map((x,i)=>({brand:x.brand,label:'#'+(i+1),value:x.wins}))), 'Regular-season wins; points break ties');
  if(id==='record'){const x=t??winRank[0];return {...scene,brand:x.brand,title:'THE RECORD',value:x.wins+'–'+x.losses+(x.ties?'–'+x.ties:''),caption:x.brand.name+' · Through week '+s.throughWeek};}
- if(id==='high'){const x=t??[...s.teams].sort((a,b)=>b.high-a.high)[0];return {...scene,brand:x.brand,title:'BIGGEST WEEK',value:points(x.high),caption:x.brand.name+' · Week '+x.highWeek};}
+ if(id==='high'){const x=t??[...s.teams].sort((a,b)=>b.high-a.high)[0];return {...scene,brand:x.brand,title:'BIGGEST WEEK',value:points(x.high),caption:x.brand.name+' · Week '+x.highWeek,record:!t&&s.extra?.priorTeamHigh!==undefined&&x.high>s.extra.priorTeamHigh};}
  if(['close','blowout','shootout'].includes(id)){
    const candidates=games;
    const m=[...candidates].sort((a,b)=>id==='close'?Math.abs(a.scoreA-a.scoreB)-Math.abs(b.scoreA-b.scoreB):id==='shootout'?(b.scoreA+b.scoreB)-(a.scoreA+a.scoreB):Math.abs(b.scoreA-b.scoreB)-Math.abs(a.scoreA-a.scoreB))[0];
@@ -154,7 +233,7 @@ export function buildTemplate(id:string,s:Snapshot,teamId?:number):Scene|null{
  if(!t&&(id==='player'||id==='rookie')){
    const winners=s.extra?.awards?.[id==='player'?'mvp':'roy'];if(!winners?.length)return null;
    const winner=winners[0],owner=winner.rosterId===null?undefined:s.teams.find(x=>x.id===winner.rosterId);
-   return {...scene,brand:winners.length>1?s.league:owner?.brand??s.league,title:id==='player'?'MVP':'ROOKIE OF THE YEAR',value:points(winner.points),caption:winners.map(w=>w.name).join(' & ').slice(0,250)+(winners.length>1?' · Co-winners':owner?' · '+owner.brand.name:''),note:'Official EvW awards · All rostered points, including bench'};
+   return {...scene,brand:winners.length>1?s.league:owner?.brand??s.league,title:id==='player'?'MVP':'ROOKIE OF THE YEAR',value:points(winner.points),playerId:winners.length===1&&/^\d+$/.test(winner.playerId)?winner.playerId:undefined,caption:winners.map(w=>w.name).join(' & ').slice(0,250)+(winners.length>1?' · Co-winners':owner?' · '+owner.brand.name:''),note:'Official EvW awards · All rostered points, including bench'};
  }
  if(['player','playerhigh','rookie','draft'].includes(id)){
    if(!s.extra?.players)return null;
@@ -168,7 +247,7 @@ export function buildTemplate(id:string,s:Snapshot,teamId?:number):Scene|null{
    }):eligible.map(p=>({...p,teamCount:1}));
    const p=candidates.sort((a,b)=>(id==='playerhigh'?b.high-a.high:b.points-a.points)||a.name.localeCompare(b.name)||a.teamId-b.teamId)[0];
    if(!p)return null;
-   return {...scene,brand:team(p.teamId).brand,title:id==='player'?'MVP':id==='rookie'?'ROOKIE OF THE YEAR':meta.name.toUpperCase(),value:points(id==='playerhigh'?p.high:p.points),caption:p.name+' · '+(p.teamCount>1?p.teamCount+' fantasy teams':team(p.teamId).brand.name)+(id==='playerhigh'?' · Week '+p.week:' · Starter points')};
+   return {...scene,brand:team(p.teamId).brand,title:id==='player'?'MVP':id==='rookie'?'ROOKIE OF THE YEAR':meta.name.toUpperCase(),value:points(id==='playerhigh'?p.high:p.points),playerId:/^\d+$/.test(p.id)?p.id:undefined,caption:p.name+' · '+(p.teamCount>1?p.teamCount+' fantasy teams':team(p.teamId).brand.name)+(id==='playerhigh'?' · Week '+p.week:' · Starter points')};
  }
  if(id==='history'){
    if(!s.extra?.historical?.length||s.throughWeek!==s.regularWeeks)return null;
