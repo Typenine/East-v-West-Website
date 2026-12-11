@@ -9,7 +9,7 @@ export const runtime='nodejs';
 export const dynamic='force-dynamic';
 export const maxDuration=60;
 export async function GET(req: Request) {
-  if(!isAdminCookieValue((await cookies()).get('evw_admin')?.value))return Response.json({error:'Admin sign-in required'},{status:401});
+  if(!process.env.EVW_ADMIN_SECRET?.trim() || !isAdminCookieValue((await cookies()).get('evw_admin')?.value))return Response.json({error:'Not found'},{status:404,headers:{'Cache-Control':'private, no-store'}});
   const season=new URL(req.url).searchParams.get('season')||CURRENT_SEASON;
   const id=getLeagueIdForSeason(season);
   if(!id||!/^20\d{2}$/.test(season))return Response.json({error:'Invalid season'},{status:400});
