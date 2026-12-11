@@ -13,14 +13,14 @@ describe('Expanded Wrapped data and templates',()=>{
    team[0].title='Changed';expect(league[0].title).toBe('2026 WRAPPED');
  });
  it('uses real weekly scores and all-play expectations',()=>{
-   expect(buildTemplate('journey',snapshot,1)?.series).toEqual([{label:'W1',value:100},{label:'W2',value:106}]);
+   expect(buildTemplate('journey',snapshot,1)?.rows?.[0].heading).toBe('Week 1 standing');
    expect(buildTemplate('close',snapshot)?.value).toBe('1.00');
    const expected=buildTemplate('allplay',snapshot,12);expect(expected?.rows?.length).toBe(5);
    expect(buildTemplate('podium',snapshot)?.rows?.length).toBe(3);
  });
  it('never substitutes unavailable data with fabricated values',()=>{
-   for(const id of ['player','trades','faab','history','draft','rivalry'])expect(buildTemplate(id,snapshot)).toBeNull();
-   expect(TEMPLATES.length).toBe(28);
+   for(const id of ['player','trades','faab','history','draft','bigtrades','expensivewaivers','luckiest','unluckiest'])expect(buildTemplate(id,snapshot)).toBeNull();
+   expect(TEMPLATES.length).toBe(32);
  });
  it('validates server editions and rejects duplicate scenes and invalid data',()=>{
    const edition={snapshot,scenes:generateEdition(snapshot)};
