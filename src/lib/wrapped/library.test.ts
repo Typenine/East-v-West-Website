@@ -20,7 +20,7 @@ describe('Expanded Wrapped data and templates',()=>{
  });
  it('never substitutes unavailable data with fabricated values',()=>{
    for(const id of ['player','trades','faab','history','draft','bigtrades','expensivewaivers','luckiest','unluckiest'])expect(buildTemplate(id,snapshot)).toBeNull();
-   expect(TEMPLATES.length).toBe(32);
+   expect(TEMPLATES.length).toBe(48);
  });
  it('validates server editions and rejects duplicate scenes and invalid data',()=>{
    const edition={snapshot,scenes:generateEdition(snapshot)};
@@ -28,5 +28,18 @@ describe('Expanded Wrapped data and templates',()=>{
    expect(()=>validateEdition({...edition,teamId:100})).toThrow();
    expect(()=>validateEdition({...edition,scenes:[edition.scenes[0],edition.scenes[0]]})).toThrow();
    expect(()=>validateEdition({...edition,snapshot:{...snapshot,matches:matches.slice(1)}})).toThrow();
+ });
+});
+
+describe('Story-driven templates',()=>{
+ it('uses actual matchup outcomes for heartbreak and robbery',()=>{
+   const heartbreak=buildTemplate('heartbreaker',snapshot)!;
+   expect(Number(heartbreak.value)).toBe(Math.max(...matches.map(m=>Math.min(m.scoreA,m.scoreB))));
+   expect(buildTemplate('robbery',snapshot)?.value).toBe('100.00');
+ });
+ it('tracks weekly rank positions without changing saved scores',()=>{
+   const race=buildTemplate('standingsrace',snapshot)!;
+   expect(race.race).toHaveLength(5);
+   expect(race.race?.every(r=>r.values.length===2&&r.values.every(n=>n>=1&&n<=12))).toBe(true);
  });
 });
