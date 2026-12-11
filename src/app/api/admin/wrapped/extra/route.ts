@@ -19,7 +19,7 @@ export async function GET(req:Request){
   const cutoff=Number(settings.playoff_week_start??settings.playoff_start_week??15)-1;
   const finalized=season===CURRENT_SEASON?Math.min(cutoff,...teams.map(t=>t.wins+t.losses+(t.ties??0))):cutoff;
   if(teams.length!==12||throughWeek>finalized)return reply({error:'Snapshot includes an unfinalized or incomplete week'},409);
-  const warnings:string[]=[],extra:ExtraData={warnings,schemaVersion:2};
+  const warnings:string[]=[],extra:ExtraData={warnings,schemaVersion:3};
   const weeks=Array.from({length:throughWeek},(_,i)=>i+1),ids=new Set(teams.map(t=>t.rosterId));
   const rawTransactions=()=>Promise.all(weeks.map(async w=>({w,rows:await getLeagueTransactions(id!,w,opts)})));
   const transactionBatches=rawTransactions();
@@ -40,10 +40,11 @@ export async function GET(req:Request){
    }}
    return out;
   }
+  const allMatchups=Promise.all(weeks.map(w=>getLeagueMatchups(id!,w,opts)));
   async function players(){
-   const [metadata,matchups,drafts]=await Promise.all([playerMetadata,Promise.all(weeks.map(w=>getLeagueMatchups(id!,w,opts))),getLeagueDrafts(id!,opts).catch(()=>null)]);
-   let draftTeams:Map<string,number>|null=null;
-   if(drafts){try{const picks=await Promise.all(drafts.filter(d=>d.status==='complete'&&String(d.season)===season).map(d=>getDraftPicks(d.draft_id,opts)));draftTeams=new Map(picks.flat().map(x=>[x.player_id,x.roster_id]));}catch{warnings.push('Draft contribution data unavailable.');}}else warnings.push('Draft contribution data unavailable.');
+   const [metadata,matchups,drafts]=await Promise.all([playerMetadata,allMatchups,getLeagueDrafts(id!,opts).catch(()=>null)]);
+   let draftTeams:Map<string,number>|null=null;const draftSlots=new Map<string,number>();
+   if(drafts){try{const picks=await Promise.all(drafts.filter(d=>d.status==='complete'&&String(d.season)===season).map(d=>getDraftPicks(d.draft_id,opts)));draftTeams=new Map(picks.flat().map(x=>[x.player_id,x.roster_id]));for(const p of picks.flat()){const slot=Number((p as typeof p & {pick_no?:number}).pick_no);if(Number.isInteger(slot)&&slot>0)draftSlots.set(p.player_id,slot);}}catch{warnings.push('Draft contribution data unavailable.');}}else warnings.push('Draft contribution data unavailable.');
    const result=new Map<string,NonNullable<ExtraData['players']>[number]>();
    for(let i=0;i<matchups.length;i++){
     const rows=matchups[i];if(rows.length!==12||new Set(rows.map(x=>x.roster_id)).size!==12||rows.some(x=>!ids.has(x.roster_id)))throw new Error('Incomplete player matchup data');
@@ -55,11 +56,49 @@ export async function GET(req:Request){
       const name=[meta.first_name,meta.last_name].filter(Boolean).join(' ').trim()||String((meta as typeof meta & {full_name?:string}).full_name??'').trim();
       if(!name)throw new Error('Missing player name');
       if(old){old.points+=score;old.starts++;if(score>old.high){old.high=score;old.week=i+1;}}
-      else result.set(key,{id:pid,name,teamId:row.roster_id,points:score,starts:1,high:score,week:i+1,rookie:Number(meta.rookie_year)===Number(season)||(season===CURRENT_SEASON&&meta.rookie_year==null&&meta.years_exp===0),drafted:draftTeams?.get(pid)===row.roster_id});
+      else result.set(key,{id:pid,name,teamId:row.roster_id,points:score,starts:1,high:score,week:i+1,rookie:Number(meta.rookie_year)===Number(season)||(season===CURRENT_SEASON&&meta.rookie_year==null&&meta.years_exp===0),drafted:draftTeams?.get(pid)===row.roster_id,draftSlot:draftTeams?.get(pid)===row.roster_id?draftSlots.get(pid):undefined});
      }
     }
    }
    return [...result.values()].map(x=>({...x,points:Math.round(x.points*100)/100}));
+  }
+  async function playerMoments(){
+    const [metadata,matchups]=await Promise.all([playerMetadata,allMatchups]);
+    const bench:NonNullable<ExtraData['benchHighs']>=[],carry:NonNullable<ExtraData['carryJobs']>=[];
+    for(let i=0;i<matchups.length;i++){
+      const rows=matchups[i];if(rows.length!==12||new Set(rows.map(r=>r.roster_id)).size!==12)throw new Error('Incomplete player moments');
+      for(const row of rows){
+        if(!row.players_points||!Array.isArray(row.starters))throw new Error('Incomplete player scoring');
+        const starters=new Set(row.starters),total=row.custom_points??row.points;
+        for(const [pid,score] of Object.entries(row.players_points)){
+          if(!Number.isFinite(score)||score<=0||!metadata[pid])continue;
+          const name=[metadata[pid].first_name,metadata[pid].last_name].filter(Boolean).join(' ');if(!name)continue;
+          const entry={id:pid,name,teamId:row.roster_id,week:i+1,points:score};
+          if(!starters.has(pid)&&(row.players??[]).includes(pid))bench.push(entry);
+          if(starters.has(pid)&&total>0)carry.push({...entry,share:score/total*100});
+        }
+      }
+    }
+    const topByTeam=<T extends {teamId:number}>(rows:T[],score:(x:T)=>number)=>teams.flatMap(t=>rows.filter(r=>r.teamId===t.rosterId).sort((a,b)=>score(b)-score(a)).slice(0,1));
+    return {benchHighs:topByTeam(bench,x=>x.points),carryJobs:topByTeam(carry,x=>x.share)};
+  }
+  async function waiverReturns(){
+    const [batches,metadata,matchups]=await Promise.all([transactionBatches,playerMetadata,allMatchups]);
+    const seen=new Set<string>(),out:NonNullable<ExtraData['waiverReturns']>=[];
+    for(const {w,rows} of batches)for(const tx of rows){
+      if(tx.type!=='waiver'||!['complete','completed'].includes(String(tx.status).toLowerCase())||seen.has(tx.transaction_id))continue;
+      seen.add(tx.transaction_id);const adds=Object.entries(tx.adds??{}),bid=Number(tx.settings?.waiver_bid??0);
+      if(adds.length!==1||!Number.isFinite(bid)||bid<0)continue;
+      const [pid,teamId]=adds[0],p=metadata[pid];if(!p||!ids.has(teamId))continue;
+      let points=0;
+      for(let i=w-1;i<matchups.length;i++){
+        const row=matchups[i].find(r=>r.roster_id===teamId);
+        if(!row||!(row.players??[]).includes(pid))break;
+        if(row.starters?.includes(pid))points+=row.players_points?.[pid]??0;
+      }
+      const name=[p.first_name,p.last_name].filter(Boolean).join(' ');if(points>0&&name)out.push({id:pid,name,teamId,week:w,faab:bid,points:Math.round(points*100)/100});
+    }
+    return out;
   }
   async function history(){
    const data=await statsDataset;
@@ -115,7 +154,10 @@ export async function GET(req:Request){
     }
     return {valuedAt:new Date().toISOString(),eligible,items};
   }
-  const [tx,pl,hi,aw,lu,wa,tr]=await Promise.allSettled([transactions(),players(),history(),awards(),luck(),waiverClaims(),tradeValues()]);
+  const [tx,pl,hi,aw,lu,wa,tr,pm,wr,ph]=await Promise.allSettled([transactions(),players(),history(),awards(),luck(),waiverClaims(),tradeValues(),playerMoments(),waiverReturns(),statsDataset.then(d=>{const prior=d.games.filter(g=>g.gameType==='regular'&&g.season<season);return prior.length?Math.max(...prior.flatMap(g=>[g.scoreA,g.scoreB])):undefined;})]);
+  if(pm.status==='fulfilled')Object.assign(extra,pm.value);else warnings.push('Player moment data unavailable.');
+  if(wr.status==='fulfilled')extra.waiverReturns=wr.value;else warnings.push('Waiver returns unavailable.');
+  if(ph.status==='fulfilled')extra.priorTeamHigh=ph.value;
   if(aw.status==='fulfilled')extra.awards=aw.value;else warnings.push('Official MVP/ROY data unavailable.');
   if(lu.status==='fulfilled')extra.luck=lu.value;else warnings.push('Combined historical and all-play luck unavailable.');
   if(wa.status==='fulfilled')extra.waiverClaims=wa.value;else warnings.push('Paid waiver claim details unavailable.');
