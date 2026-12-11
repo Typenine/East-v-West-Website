@@ -150,7 +150,8 @@ export async function GET(req:Request){
       const value=assets.reduce((n,a)=>n+a.value,0);
       const tradeTeams=[...new Set(t.roster_ids)].filter(r=>ids.has(r));
       if(tradeTeams.length<2)continue;
-      items.push({id:t.transaction_id,week:w,teams:tradeTeams,value,assets:names.join(' / ').slice(0,175)});
+      const sides=tradeTeams.map(teamId=>({teamId,assets:[...playerIds.filter(pid=>t.adds?.[pid]===teamId).map(pid=>values[pid].name),...picks.filter(p=>p.owner_id===teamId).map(p=>p.season+' Round '+p.round+' pick'),...(t.waiver_budget??[]).filter(b=>b.receiver===teamId).map(b=>b.amount+' FAAB')].map(n=>n.slice(0,100))}));
+      items.push({id:t.transaction_id,week:w,teams:tradeTeams,value,assets:names.join(' / ').slice(0,175),sides});
     }
     return {valuedAt:new Date().toISOString(),eligible,items};
   }
