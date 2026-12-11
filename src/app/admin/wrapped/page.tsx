@@ -1,3 +1,4 @@
+import React from 'react';
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { isAdminCookieValue } from '@/lib/auth/admin';
