@@ -1,4 +1,5 @@
 'use client';
+import './wrapped.css';
 import { useEffect,useState } from 'react';
 import { createScenes,type Scene,type Snapshot } from '@/lib/wrapped/model';
 import Player from './Player';
