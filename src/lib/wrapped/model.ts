@@ -1,8 +1,8 @@
 export type Brand = { name: string; logo: string; primary: string; secondary: string; accent?: string };
 export type Team = { id: number; brand: Brand; wins: number; losses: number; ties: number; points: number; against: number; high: number; highWeek: number };
 export type Match = { week: number; a: number; b: number; scoreA: number; scoreB: number };
-export type Snapshot = { version: 1; season: string; throughWeek: number; regularWeeks: number; capturedAt: string; league: Brand; teams: Team[]; matches: Match[] };
-export type Scene = { id: string; type: 'intro'|'stat'|'ranking'|'match'|'outro'; title: string; caption: string; seconds: number; value?: string; rows?: { brand: Brand; label: string; value: number }[]; brand?: Brand; opponent?: Brand };
+export type Snapshot = { version: 1; season: string; throughWeek: number; regularWeeks: number; capturedAt: string; league: Brand; teams: Team[]; matches: Match[]; extra?: ExtraData };
+export type Scene = { id: string; type: 'intro'|'stat'|'ranking'|'match'|'outro'; title: string; caption: string; seconds: number; value?: string; rows?: { brand: Brand; label: string; value: number }[]; brand?: Brand; opponent?: Brand; layout?: Layout; animation?: 'pop'|'slide'|'fade'|'count'; transition?: 'slide'|'fade'|'zoom'; series?: {label:string;value:number}[]; note?: string; metric?: string; color?: string };
 export const points = (n: number) => n.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 export function summarizeTeams(brands: {id:number;brand:Brand}[], matches: Match[]): Team[] {
   const result = brands.map(b => ({...b,wins:0,losses:0,ties:0,points:0,against:0,high:-Infinity,highWeek:0}));
@@ -48,4 +48,37 @@ export function createScenes(s: Snapshot, teamId?: number): Scene[] {
     {id:'outro',type:'outro',title:'THAT’S A WRAP',caption:'East v. West • '+s.season,seconds:5,brand}
   ];
   return scenes;
+}
+
+export type Layout = 'cover'|'number'|'bars'|'duel'|'line'|'columns'|'award'|'podium'|'grid'|'timeline'|'ring'|'split'|'quote'|'record'|'closing';
+export type ExtraData = {
+  transactions?: {id:string;week:number;type:'trade'|'waiver'|'free_agent';teams:number[];faab:number}[];
+  players?: {id:string;name:string;teamId:number;points:number;high:number;week:number;starts:number;rookie:boolean;drafted:boolean}[];
+  historical?: {season:string;teamName:string;points:number;wins:number;games:number}[];
+  warnings?: string[];
+};
+export type Edition = { snapshot:Snapshot; teamId?:number; scenes:Scene[]; music?:boolean; sound?:boolean };
+export type SavedEdition = { revision:number; updatedAt:string; edition:Edition; history:{revision:number;updatedAt:string;edition:Edition}[]; publishedAt:string|null };
+export const editionKey=(teamId?:number)=>teamId===undefined?'league':String(teamId);
+export function validateEdition(value:unknown): Edition {
+  if(!value||typeof value!=='object')throw new Error('Invalid edition');
+  const d=value as Edition;const s=d.snapshot;
+  if(!s||s.version!==1||!/^20\d{2}$/.test(s.season)||!Array.isArray(s.teams)||!Array.isArray(s.matches)||!Number.isInteger(s.regularWeeks)||s.regularWeeks>17||s.throughWeek>s.regularWeeks)throw new Error('Invalid snapshot');
+  validateWeeks(s.matches,s.teams.map(t=>t.id),s.throughWeek);
+  if(d.teamId!==undefined&&!s.teams.some(t=>t.id===d.teamId))throw new Error('Unknown franchise');
+  const brands=[s.league,...s.teams.map(t=>t.brand)];
+  const validBrand=(b:Brand)=>!!b&&typeof b.name==='string'&&typeof b.logo==='string'&&b.logo.startsWith('/assets/teams/')&&!b.logo.includes('..')&&/^#[0-9a-f]{6}$/i.test(b.primary)&&/^#[0-9a-f]{6}$/i.test(b.secondary)&&(!b.accent||/^#[0-9a-f]{6}$/i.test(b.accent));
+  if(brands.some(b=>!validBrand(b)))throw new Error('Invalid team branding');
+  if(!Array.isArray(d.scenes)||!d.scenes.length||d.scenes.length>60||new Set(d.scenes.map(x=>x.id)).size!==d.scenes.length)throw new Error('Use 1–60 unique scenes');
+  const allowedBrand=(b:Brand)=>validBrand(b)&&brands.some(x=>x.logo===b.logo&&x.name===b.name);
+  for(const x of d.scenes){
+    if(typeof x.id!=='string'||x.id.length>100||!['intro','stat','ranking','match','outro'].includes(x.type)||typeof x.title!=='string'||x.title.length>100||typeof x.caption!=='string'||x.caption.length>300||!Number.isFinite(x.seconds)||x.seconds<3||x.seconds>30)throw new Error('Invalid scene settings');
+    if(x.value!==undefined&&(typeof x.value!=='string'||x.value.length>100))throw new Error('Invalid scene value');
+    if((x.brand&&!allowedBrand(x.brand))||(x.opponent&&!allowedBrand(x.opponent)))throw new Error('Invalid scene branding');
+    if(x.rows&&(!Array.isArray(x.rows)||x.rows.length>12||x.rows.some(r=>!allowedBrand(r.brand)||typeof r.label!=='string'||r.label.length>100||!Number.isFinite(r.value))))throw new Error('Invalid ranking');
+    if(x.series&&(!Array.isArray(x.series)||x.series.length>24||x.series.some(r=>typeof r.label!=='string'||r.label.length>100||!Number.isFinite(r.value))))throw new Error('Invalid chart');
+    if(x.color&&!/^#[0-9a-f]{6}$/i.test(x.color))throw new Error('Invalid color');
+  }
+  if(JSON.stringify(d).length>700000)throw new Error('Edition is too large');
+  return d;
 }
