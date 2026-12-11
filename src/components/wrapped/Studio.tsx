@@ -70,7 +70,7 @@ export default function Studio({seasons}:{seasons:string[]}){
        try{snapshot={...snapshot,extra:{...snapshot.extra,...await jsonFetch('/api/admin/wrapped/extra?season='+snapshot.season+'&throughWeek='+snapshot.throughWeek)}};}catch{extraFailed=true;}
      }
      const scenes=response.saved||initial?original.scenes.map(x=>rebuildSavedScene(x,snapshot,original.teamId,original.snapshot)):generateEdition(snapshot,original.teamId);
-     const edition={...original,snapshot,scenes};
+     const edition={...original,snapshot,scenes,music:original.music??true,sound:original.sound??true};
      w={...w,edition,dirty:w.dirty||JSON.stringify(edition)!==JSON.stringify(original)};
      put(w);undoRef.current=[];redoRef.current=[];setSelected(w.edition.scenes[0]?.id??'');setSeason(y);setBlocked(false);setStatus(extraFailed?'Additional statistics unavailable; retry Load additional data.':w.dirty?'Draft updated · autosaving':'Loaded server revision '+w.revision);
    }catch(e){setStatus('Unable to open edition: '+msg(e));}finally{setBusy(false);}
