@@ -20,7 +20,7 @@ describe('Expanded Wrapped data and templates',()=>{
  });
  it('never substitutes unavailable data with fabricated values',()=>{
    for(const id of ['player','trades','faab','history','draft','bigtrades','expensivewaivers','luckiest','unluckiest'])expect(buildTemplate(id,snapshot)).toBeNull();
-   expect(TEMPLATES.length).toBe(48);
+   expect(TEMPLATES.length).toBe(49);
  });
  it('validates server editions and rejects duplicate scenes and invalid data',()=>{
    const edition={snapshot,scenes:generateEdition(snapshot)};
