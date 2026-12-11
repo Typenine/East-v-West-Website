@@ -2,7 +2,7 @@ export type Brand = { name: string; logo: string; primary: string; secondary: st
 export type Team = { id: number; brand: Brand; wins: number; losses: number; ties: number; points: number; against: number; high: number; highWeek: number };
 export type Match = { week: number; a: number; b: number; scoreA: number; scoreB: number };
 export type Snapshot = { version: 1; season: string; throughWeek: number; regularWeeks: number; capturedAt: string; league: Brand; teams: Team[]; matches: Match[]; extra?: ExtraData };
-export type Scene = { id: string; type: 'intro'|'stat'|'ranking'|'match'|'outro'; title: string; caption: string; seconds: number; value?: string; rows?: { brand: Brand; label: string; value: number; heading?:string; detail?:string; display?:string }[]; brand?: Brand; opponent?: Brand; layout?: Layout; animation?: 'pop'|'slide'|'fade'|'count'; transition?: 'slide'|'fade'|'zoom'; series?: {label:string;value:number}[]; note?: string; metric?: string; color?: string };
+export type Scene = { id: string; type: 'intro'|'stat'|'ranking'|'match'|'outro'; title: string; caption: string; seconds: number; value?: string; rows?: { brand: Brand; label: string; value: number; heading?:string; detail?:string; display?:string }[]; brand?: Brand; opponent?: Brand; layout?: Layout; animation?: 'pop'|'slide'|'fade'|'count'; transition?: 'slide'|'fade'|'zoom'; series?: {label:string;value:number}[]; note?: string; metric?: string; color?: string; playerId?:string; record?:boolean; race?:{brand:Brand;values:number[]}[] };
 export const points = (n: number) => n.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 export function summarizeTeams(brands: {id:number;brand:Brand}[], matches: Match[]): Team[] {
   const result = brands.map(b => ({...b,wins:0,losses:0,ties:0,points:0,against:0,high:-Infinity,highWeek:0}));
@@ -52,13 +52,17 @@ export function createScenes(s: Snapshot, teamId?: number): Scene[] {
 
 export type Layout = 'cover'|'number'|'bars'|'duel'|'line'|'columns'|'award'|'podium'|'grid'|'timeline'|'ring'|'split'|'quote'|'record'|'closing';
 export type ExtraData = {
-  schemaVersion?: 2;
+  schemaVersion?: 2|3;
+  benchHighs?:{id:string;name:string;teamId:number;week:number;points:number}[];
+  carryJobs?:{id:string;name:string;teamId:number;week:number;points:number;share:number}[];
+  priorTeamHigh?:number;
+  waiverReturns?:{id:string;name:string;teamId:number;week:number;faab:number;points:number}[];
   awards?: {mvp:{playerId:string;name:string;points:number;rosterId:number|null}[];roy:{playerId:string;name:string;points:number;rosterId:number|null}[]};
   luck?: {teamId:number;expected:number;luck:number}[];
   tradeValues?: {valuedAt:string;eligible:number;items:{id:string;week:number;teams:number[];value:number;assets:string}[]};
   waiverClaims?: {id:string;playerId:string;name:string;teamId:number;week:number;faab:number}[];
   transactions?: {id:string;week:number;type:'trade'|'waiver'|'free_agent';teams:number[];faab:number}[];
-  players?: {id:string;name:string;teamId:number;points:number;high:number;week:number;starts:number;rookie:boolean;drafted:boolean}[];
+  players?: {id:string;name:string;teamId:number;points:number;high:number;week:number;starts:number;rookie:boolean;drafted:boolean;draftSlot?:number}[];
   historical?: {season:string;teamName:string;points:number;wins:number;games:number}[];
   warnings?: string[];
 };
@@ -82,6 +86,8 @@ export function validateEdition(value:unknown): Edition {
     if((x.brand&&!allowedBrand(x.brand))||(x.opponent&&!allowedBrand(x.opponent)))throw new Error('Invalid scene branding');
     if(x.rows&&(!Array.isArray(x.rows)||x.rows.length>12||x.rows.some(r=>!allowedBrand(r.brand)||typeof r.label!=='string'||r.label.length>100||!Number.isFinite(r.value)||[r.heading,r.detail,r.display].some(v=>v!==undefined&&(typeof v!=='string'||v.length>180)))))throw new Error('Invalid ranking');
     if(x.series&&(!Array.isArray(x.series)||x.series.length>24||x.series.some(r=>typeof r.label!=='string'||r.label.length>100||!Number.isFinite(r.value))))throw new Error('Invalid chart');
+    if(x.playerId!==undefined&&!/^\d{1,12}$/.test(x.playerId))throw new Error('Invalid player headshot');
+    if(x.race&&(!Array.isArray(x.race)||x.race.length>12||x.race.some(r=>!allowedBrand(r.brand)||!Array.isArray(r.values)||r.values.length>17||r.values.some(v=>!Number.isInteger(v)||v<1||v>12))))throw new Error('Invalid standings race');
     if(x.color&&!/^#[0-9a-f]{6}$/i.test(x.color))throw new Error('Invalid color');
   }
   if(JSON.stringify(d).length>700000)throw new Error('Edition is too large');
