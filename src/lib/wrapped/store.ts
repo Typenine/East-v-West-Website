@@ -19,10 +19,14 @@ export async function saveDraft(season:string,key:string,edition:Edition,revisio
 export async function setPublished(season:string,key:string,revision:number,pub:PublishedEdition|null):Promise<boolean>{
  const r=firstRowFromExecute(await getDb().execute(sql`UPDATE wrapped_editions SET published=${pub?JSON.stringify(pub):null}::jsonb,published_at=${pub?.publishedAt??null}::timestamptz WHERE season=${season} AND edition_key=${key} AND revision=${revision} RETURNING revision`));return !!r;
 }
-export async function loadPublished(season:string,key:string):Promise<PublishedEdition|null>{
- const r=firstRowFromExecute(await getDb().execute(sql`SELECT published FROM wrapped_editions WHERE season=${season} AND edition_key=${key} AND published_at IS NOT NULL`));return r?.published?parse<PublishedEdition>(r.published):null;
+export async function loadPublished(season:string,key:string):Promise<Omit<PublishedEdition,'logos'>|null>{
+ const r=firstRowFromExecute(await getDb().execute(sql`SELECT published - 'logos' AS published FROM wrapped_editions WHERE season=${season} AND edition_key=${key} AND published_at IS NOT NULL`));return r?.published?parse<Omit<PublishedEdition,'logos'>>(r.published):null;
 }
 export async function listPublished():Promise<{season:string;key:string;name:string;publishedAt:string}[]>{
  const rows=rowsFromExecute(await getDb().execute(sql`SELECT season,edition_key,published_at,CASE WHEN edition_key='league' THEN 'League Wrapped' ELSE (SELECT t->'brand'->>'name' FROM jsonb_array_elements(published->'edition'->'snapshot'->'teams') t WHERE t->>'id'=edition_key LIMIT 1) END AS name FROM wrapped_editions WHERE published_at IS NOT NULL ORDER BY season DESC,edition_key`));
  return rows.map(r=>({season:String(r.season),key:String(r.edition_key),name:String(r.name??'Team Wrapped'),publishedAt:iso(r.published_at)}));
+}
+
+export async function loadPublishedLogo(season:string,key:string,revision:number,logo:string):Promise<string|null>{
+ const r=firstRowFromExecute(await getDb().execute(sql`SELECT published->'logos'->>${logo} AS image FROM wrapped_editions WHERE season=${season} AND edition_key=${key} AND published_at IS NOT NULL AND (published->>'revision')::integer=${revision}`));return typeof r?.image==='string'?r.image:null;
 }
