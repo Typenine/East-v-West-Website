@@ -22,14 +22,14 @@ export default function SceneView({snapshot,scene}:{snapshot:SceneSnapshot;scene
  const style={'--ws-primary':scene.color??brand.primary,'--ws-secondary':brand.secondary,'--ws-accent':brand.accent??brand.secondary} as React.CSSProperties;
  const value=scene.value?<div className="wrapped-number"><Counter value={scene.value} animate={scene.animation==='count'}/></div>:null;
  return <div className={'ws-art ws-layout-'+layout+' ws-animation-'+(scene.animation??'pop')+' ws-transition-'+(scene.transition??'slide')} style={style}>
-  <div className="ws-pattern" aria-hidden="true"/><div className="ws-topline"><Logo brand={snapshot.league}/><span>EVW / {snapshot.season}</span><span>REGULAR SEASON</span></div>
+  <div className="ws-pattern" aria-hidden="true"/><div className="ws-topline"><Logo brand={snapshot.league}/><span>EVW / {snapshot.season}</span><span>{snapshot.throughWeek<snapshot.regularWeeks?'SEASON IN PROGRESS':'REGULAR SEASON'}</span></div>
   <div className="ws-main">
    {(layout==='cover'||layout==='closing'||layout==='award'||layout==='record')&&<div className="ws-emblem"><Logo brand={brand} large/></div>}
    {layout==='award'&&<span className="ws-kicker">SEASON SPOTLIGHT</span>}
    <h2>{scene.title}</h2>
    {layout==='duel'&&scene.opponent&&<div className="wrapped-duel"><div><Logo brand={brand} large/><b>{scene.series?.[0]?points(scene.series[0].value):brand.name}</b></div><strong>VS</strong><div><Logo brand={scene.opponent} large/><b>{scene.series?.[1]?points(scene.series[1].value):scene.opponent.name}</b></div></div>}
-   {layout==='ring'?<div className="ws-ring" style={{background:'conic-gradient(var(--ws-accent) '+Math.max(0,Math.min(100,scene.series?.[0]?.value??100))+'%,#ffffff20 0)'}}><div>{value}</div></div>:value}
-   {scene.rows&&<div className={'wrapped-rankings ws-'+layout}>{scene.rows.map((r,i)=><div key={r.brand.name+':'+i} className="wrapped-rank" style={{animationDelay:i*120+'ms'}}><Logo brand={r.brand}/><div><div className="wrapped-rank-label"><span>{r.label} {r.brand.name}</span><strong>{points(r.value)}</strong></div>{layout==='bars'&&<div className="wrapped-track"><div style={{width:Math.max(0,r.value/max*100)+'%',background:r.brand.primary}}/></div>}</div></div>)}</div>}
+   {layout==='ring'?<div className="ws-ring" style={{background:'conic-gradient(var(--ws-accent) '+Math.max(0,Math.min(100,scene.series?.[0]?.value??100))+'%,#ffffff20 0)'}}><div>{value}</div></div>:['columns','line','timeline','bars','grid','podium'].includes(layout)?null:value}
+   {scene.rows&&['bars','grid','podium'].includes(layout)&&<div className={'wrapped-rankings ws-'+layout+(scene.metric==='weekly'?' ws-weekly-ranks':'')}>{scene.rows.map((r,i)=><div key={r.brand.name+':'+i} className="wrapped-rank" style={{animationDelay:i*120+'ms'}}><Logo brand={r.brand}/><div><div className="wrapped-rank-label"><span>{r.label} {r.brand.name}</span><strong>{scene.metric==='weekly'?r.value.toLocaleString('en-US',{maximumFractionDigits:2}):points(r.value)}</strong></div>{layout==='bars'&&<div className="wrapped-track"><div style={{width:Math.max(0,r.value/max*100)+'%',background:r.brand.primary}}/></div>}</div></div>)}</div>}
    {layout==='line'&&<SeriesChart scene={scene}/>}
    {(layout==='columns'||layout==='timeline')&&<SeriesChart scene={scene} columns/>}
    {layout==='split'&&<div className="ws-split">{scene.series?.map((d,i)=><div key={i}><span>{d.label}</span><strong>{points(d.value)}</strong></div>)}</div>}
