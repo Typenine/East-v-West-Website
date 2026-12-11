@@ -10,7 +10,7 @@
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "verify:wrapped": "vitest run src/lib/wrapped/model.test.ts src/lib/wrapped/access.test.ts",
+    "verify:wrapped": "vitest run src/lib/wrapped/model.test.ts src/lib/wrapped/access.test.ts src/lib/wrapped/library.test.ts",
     "verify:widgets": "vitest run tests/widget-runtime-regression.test.ts",
     "verify:post-draft": "vitest run src/lib/newsletter/__tests__/post-draft-readiness.test.ts src/lib/newsletter/__tests__/queue-target.test.ts",
     "verify:taxi": "vitest run tests/home-taxi-regression.test.ts",
