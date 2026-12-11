@@ -81,6 +81,7 @@ const MORE_PATHS = collectNavPaths([
 
 const ADMIN_ITEMS: UserNavItem[] = [
   { id: 'admin.newsletter', label: 'Newsletter Admin', href: '/admin/newsletter' },
+  { id: 'admin.wrapped', label: 'Wrapped Studio', href: '/admin/wrapped' },
   { id: 'admin.trades', label: 'Trades Admin', href: '/admin/trades' },
   { id: 'admin.suggestions', label: 'Suggestions Admin', href: '/admin/suggestions' },
   { id: 'admin.votes', label: 'Votes Admin', href: '/admin/votes' },

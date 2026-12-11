@@ -10,13 +10,14 @@ export default function Player({snapshot,scenes,onClose}:{snapshot:Snapshot;scen
   useEffect(()=>{if(!playing||!scene)return;const t=window.setInterval(()=>setElapsed(e=>e+100),100);return()=>window.clearInterval(t);},[playing,scene]);
   useEffect(()=>{if(!scene||elapsed<scene.seconds*1000)return;if(index===scenes.length-1){setPlaying(false);return;}setIndex(i=>i+1);setElapsed(0);},[elapsed,scene,index,scenes.length]);
   useEffect(()=>{const f=(e:KeyboardEvent)=>{if(e.key==='ArrowRight'){e.preventDefault();move(1);}if(e.key==='ArrowLeft'){e.preventDefault();move(-1);}if(e.key==='Escape')onClose();};window.addEventListener('keydown',f);return()=>window.removeEventListener('keydown',f);});
+  useEffect(()=>{const old=document.body.style.overflow;const focused=document.activeElement as HTMLElement|null;document.body.style.overflow='hidden';document.getElementById('wrapped-preview-exit')?.focus();return()=>{document.body.style.overflow=old;focused?.focus();};},[]);
   if(!scene)return null;
   const max=Math.max(1,...(scene.rows??[]).map(r=>r.value));
   return <div className="wrapped-overlay" role="dialog" aria-label="Wrapped preview" aria-modal="true">
     <div className="wrapped-stage" style={{background:'radial-gradient(ellipse at 90% 15%,'+brand.secondary+' 0%, transparent 55%),linear-gradient(145deg,'+brand.primary+',#08111f 70%)'}}>
       <div className="wrapped-stripes" aria-hidden />
-      <div className="wrapped-top"><div className="wrapped-progress">{scenes.map((s,i)=><button key={s.id} aria-label={'Go to scene '+(i+1)} onClick={()=>{setIndex(i);setElapsed(0);}}><span style={{width:(i<index?100:i===index?Math.min(100,elapsed/(scene.seconds*10)):0)+'%'}}/></button>)}</div><div className="wrapped-toolbar"><span>{snapshot.throughWeek<snapshot.regularWeeks?'PREVIEW · WEEK '+snapshot.throughWeek:'REGULAR SEASON'} · {index+1}/{scenes.length}</span><button onClick={()=>setPlaying(p=>!p)}>{playing?'Pause':'Autoplay'}</button><button onClick={onClose}>Exit</button></div></div>
-      <div key={index+':'+scene.id} className={'wrapped-scene wrapped-'+scene.type}>
+      <div className="wrapped-top"><div className="wrapped-progress">{scenes.map((s,i)=><button key={s.id} aria-label={'Go to scene '+(i+1)} onClick={()=>{setIndex(i);setElapsed(0);}}><span style={{width:(i<index?100:i===index?Math.min(100,elapsed/(scene.seconds*10)):0)+'%'}}/></button>)}</div><div className="wrapped-toolbar"><span>{snapshot.throughWeek<snapshot.regularWeeks?'PREVIEW · WEEK '+snapshot.throughWeek:'REGULAR SEASON'} · {index+1}/{scenes.length}</span><button onClick={()=>{if(!playing&&elapsed>=scene.seconds*1000){setIndex(0);setElapsed(0);}setPlaying(p=>!p);}}>{playing?'Pause':'Autoplay'}</button><button id="wrapped-preview-exit" onClick={onClose}>Exit</button></div></div>
+      <div key={index+':'+scene.id} className={'wrapped-scene wrapped-'+scene.type} onClick={e=>{if(window.getSelection()?.toString())return;const rect=e.currentTarget.getBoundingClientRect();if(e.clientX<rect.left+rect.width/3)move(-1);else if(index===scenes.length-1){setIndex(0);setElapsed(0);}else move(1);}}>
         <div className="wrapped-brand"><Logo brand={snapshot.league}/><span>EAST V. WEST / {snapshot.season}</span></div>
         {(scene.type==='intro'||scene.type==='outro')&&<Logo brand={brand} large/>}
         <h2>{scene.title}</h2>

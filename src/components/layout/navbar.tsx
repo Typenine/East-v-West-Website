@@ -645,6 +645,12 @@ export default function Navbar() {
                           </button>
                           <button
                             className={dropdownItemClass(false)}
+                            onClick={() => { setAccountMenuOpen(false); router.push('/admin/wrapped'); }}
+                          >
+                            Admin: Wrapped Studio
+                          </button>
+                          <button
+                            className={dropdownItemClass(false)}
                             onClick={() => { setAccountMenuOpen(false); router.push('/admin/trades'); }}
                           >
                             Admin: Trades
@@ -810,6 +816,12 @@ export default function Navbar() {
               </LinkButton>
             )}
           </div>
+
+          {isAdmin && (
+            <Link href="/admin/wrapped" className={cn(navLinkClass(pathname === '/admin/wrapped'), 'block w-full text-left')} onClick={() => setMobileMenuOpen(false)}>
+              Wrapped Studio (Admin)
+            </Link>
+          )}
 
           {filteredNavConfig.map((item) => {
             const itemActive = isNavItemActive(item, pathname, currentQuery);
