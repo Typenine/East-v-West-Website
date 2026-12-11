@@ -4,7 +4,6 @@ import { notFound } from 'next/navigation';
 import { isAdminCookieValue } from '@/lib/auth/admin';
 import { CURRENT_SEASON, LEAGUE_IDS } from '@/lib/constants/league';
 import Studio from '@/components/wrapped/Studio';
-import '@/components/wrapped/wrapped.css';
 
 export const dynamic='force-dynamic';
 export default async function WrappedStudioPage(){
