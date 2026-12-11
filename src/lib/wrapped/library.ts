@@ -142,7 +142,9 @@ export function buildTemplate(id:string,s:Snapshot,teamId?:number):Scene|null{
    const unique=new Map<string,NonNullable<NonNullable<Snapshot['extra']>['waiverClaims']>[number]>();
    for(const x of s.extra.waiverClaims.filter(x=>!t||x.teamId===t.id).sort((a,b)=>b.faab-a.faab||a.week-b.week))if(!unique.has(x.playerId))unique.set(x.playerId,x);
    const items=[...unique.values()].slice(0,5);if(!items.length)return null;
-   return {...scene,type:'ranking',title:'BIGGEST WAIVER BIDS',rows:items.map((x,i)=>({brand:team(x.teamId).brand,label:'#'+(i+1),value:x.faab,heading:x.name,detail:team(x.teamId).brand.name+' · W'+x.week,display:'return rank(selectedRows(teamRows.map(x=>{const mean=x.series.reduce((n,g)=>n+g.value,0)/x.series.length;return {brand:x.team.brand,label:'SD',value:Math.sqrt(x.series.reduce((n,g)=>n+(g.value-mean)**2,0)/x.series.length)};}).sort((a,b)=>a.value-b.value)),'Lowest weekly score standard deviation');
+   return {...scene,type:'ranking',title:'BIGGEST WAIVER BIDS',rows:items.map((x,i)=>({brand:team(x.teamId).brand,label:'#'+(i+1),value:x.faab,heading:x.name,detail:team(x.teamId).brand.name+' · W'+x.week,display:String.fromCharCode(36)+x.faab})),caption:'Highest successful bid per player · FAAB',seconds:10};
+ }
+ if(id==='consistency')return rank(selectedRows(teamRows.map(x=>{const mean=x.series.reduce((n,g)=>n+g.value,0)/x.series.length;return {brand:x.team.brand,label:'SD',value:Math.sqrt(x.series.reduce((n,g)=>n+(g.value-mean)**2,0)/x.series.length)};}).sort((a,b)=>a.value-b.value)),'Lowest weekly score standard deviation');
  if(id==='trades'||id==='waivers'||id==='faab'){
    if(!s.extra?.transactions)return null;
    const tx=s.extra.transactions.filter(x=>!t||x.teams.includes(t.id));
@@ -187,55 +189,6 @@ export function templateUnavailableReason(id:string,s:Snapshot,teamId?:number):s
  if(id==='expensivewaivers')return 'No verified paid waiver claims; retry additional data.';
  if(id==='luckiest'||id==='unluckiest')return 'Combined luck data unavailable; retry additional data.';
  if(!teamId&&(id==='player'||id==='rookie'))return 'Official award data unavailable; retry additional data.';
- if(id==='history')return s.throughWeek<s.regularWeeks?'Available after the regular season is complete.':'No validated prior-season data.';
- if(['trades','waivers','faab'].includes(id))return 'Transaction data not loaded or unavailable. Retry additional data.';
- if(['player','playerhigh','rookie','draft'].includes(id))return !s.extra?.players?'Starter statistics not loaded or unavailable. Retry additional data.':id==='rookie'?'No verified rookie starters in this edition.':id==='draft'?'No verified draft-pick contributions in this edition.':'No eligible starters in this edition.';
- return 'No matching data for this edition.';
-}
-
-// A metric change replaces the entire data payload, rather than merging stale rows or series.
-export function replaceSceneMetric(previous:Scene,id:string,s:Snapshot,teamId?:number):Scene{
- const next=buildTemplate(id,s,teamId);
- return next?{...next,id:previous.id,metric:id,seconds:previous.seconds}:previous;
-}
-+x.faab})),caption:'Highest successful bid per player · FAAB',seconds:10};
- }
- if(id==='consistency')return rank(selectedRows(teamRows.map(x=>{const mean=x.series.reduce((n,g)=>n+g.value,0)/x.series.length;return {brand:x.team.brand,label:'SD',value:Math.sqrt(x.series.reduce((n,g)=>n+(g.value-mean)**2,0)/x.series.length)};}).sort((a,b)=>a.value-b.value)),'Lowest weekly score standard deviation');
- if(id==='trades'||id==='waivers'||id==='faab'){
-   if(!s.extra?.transactions)return null;
-   const tx=s.extra.transactions.filter(x=>!t||x.teams.includes(t.id));
-   if(id==='faab')return rank(selectedRows(s.teams.map(x=>({brand:x.brand,label:'$',value:s.extra!.transactions!.filter(v=>v.type==='waiver'&&v.teams.includes(x.id)).reduce((n,v)=>n+v.faab,0)})).sort((a,b)=>b.value-a.value)),'Successful waiver bids · Weeks 1–'+s.throughWeek);
-   return {...scene,value:String(tx.filter(x=>x.type===(id==='trades'?'trade':'waiver')).length),caption:'Completed '+(id==='trades'?'trades':'waiver claims')+' · Weeks 1–'+s.throughWeek,animation:'count'};
- }
- if(['player','playerhigh','rookie','draft'].includes(id)){
-   if(!s.extra?.players)return null;
-   const eligible=s.extra.players.filter(x=>(!t||x.teamId===t.id)&&(id!=='rookie'||x.rookie)&&(id!=='draft'||x.drafted));
-   // League MVP and ROY follow the player across fantasy-team changes.
-   const grouped=new Map<string,typeof eligible>();
-   for(const p of eligible){const g=grouped.get(p.id)??[];g.push(p);grouped.set(p.id,g);}
-   const candidates=!t&&['player','rookie'].includes(id)?[...grouped.values()].map(g=>{
-     const main=[...g].sort((a,b)=>b.points-a.points||a.teamId-b.teamId)[0];
-     return {...main,points:g.reduce((n,p)=>n+p.points,0),teamCount:g.length};
-   }):eligible.map(p=>({...p,teamCount:1}));
-   const p=candidates.sort((a,b)=>(id==='playerhigh'?b.high-a.high:b.points-a.points)||a.name.localeCompare(b.name)||a.teamId-b.teamId)[0];
-   if(!p)return null;
-   return {...scene,brand:team(p.teamId).brand,title:id==='player'?'MVP':id==='rookie'?'ROOKIE OF THE YEAR':meta.name.toUpperCase(),value:points(id==='playerhigh'?p.high:p.points),caption:p.name+' · '+(p.teamCount>1?p.teamCount+' fantasy teams':team(p.teamId).brand.name)+(id==='playerhigh'?' · Week '+p.week:' · Starter points')};
- }
- if(id==='history'){
-   if(!s.extra?.historical?.length||s.throughWeek!==s.regularWeeks)return null;
-   const h=s.extra.historical.filter(x=>!t||x.teamName===t.brand.name);
-   const years=[...new Set(h.map(x=>x.season))].sort();
-   if(!years.length)return null;
-   return {...scene,title:'ACROSS THE YEARS',series:[...years.map(y=>({label:y,value:h.filter(x=>x.season===y).reduce((n,x)=>n+x.points,0)})),{label:s.season,value:t?t.points:s.teams.reduce((n,x)=>n+x.points,0)}],caption:'Completed regular-season points',seconds:9};
- }
- return null;
-}
-export function availableTemplates(s:Snapshot,teamId?:number){return TEMPLATES.filter(t=>buildTemplate(t.id,s,teamId)!==null);}
-export function generateEdition(s:Snapshot,teamId?:number):Scene[]{const ids=teamId===undefined?['intro','games','points','leader','podium','high','weekly','close','blowout','shootout','journey','allplay','trades','player','rookie','playerhigh','outro']:['intro','record','points','high','weekly','journey','ranking','close','luck','trades','player','rookie','playerhigh','outro'];return ids.flatMap(id=>{const x=buildTemplate(id,s,teamId);return x?[x]:[];});}
-
-export function templateUnavailableReason(id:string,s:Snapshot,teamId?:number):string{
- if(buildTemplate(id,s,teamId))return '';
- if(id==='rivalry')return 'No completed configured rivalry matchup for this season.';
  if(id==='history')return s.throughWeek<s.regularWeeks?'Available after the regular season is complete.':'No validated prior-season data.';
  if(['trades','waivers','faab'].includes(id))return 'Transaction data not loaded or unavailable. Retry additional data.';
  if(['player','playerhigh','rookie','draft'].includes(id))return !s.extra?.players?'Starter statistics not loaded or unavailable. Retry additional data.':id==='rookie'?'No verified rookie starters in this edition.':id==='draft'?'No verified draft-pick contributions in this edition.':'No eligible starters in this edition.';
