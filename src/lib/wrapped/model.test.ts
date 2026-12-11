@@ -9,7 +9,7 @@ describe('Wrapped regular-season snapshot',()=>{
  it('uses the same scene system with team branding',()=>{const s:Snapshot={version:1,season:'2026',throughWeek:1,regularWeeks:14,capturedAt:'',league:brand(0),teams:summarizeTeams(brands,games),matches:games};expect(createScenes(s)[0].brand).toEqual(s.league);expect(createScenes(s,1)[0].brand).toEqual(brands[0].brand);expect(createScenes(s,1).find(x=>x.id==='record')?.value).toBe('1–0');expect(createScenes(s).find(x=>x.id==='games')?.value).toBe('6');});
 });
 
-import {buildTemplate} from './library';
+import {buildTemplate,replaceSceneMetric} from './library';
 describe('Wrapped metric regression',()=>{
  const matches:Match[]=Array.from({length:14},(_,i)=>games.map(m=>({...m,week:i+1,scoreA:m.a===(i%2===0?1:3)?200:m.scoreA}))).flat();
  const snapshot:Snapshot={version:1,season:'2026',throughWeek:14,regularWeeks:14,capturedAt:'',league:brand(0),teams:summarizeTeams(brands,matches),matches};
@@ -28,7 +28,10 @@ describe('Wrapped metric regression',()=>{
    expect(rows.reduce((n,r)=>n+r.value,0)).toBeCloseTo(14);
  });
  it('keeps shootouts free of ranking rows',()=>{
-   const scene=buildTemplate('shootout',snapshot)!;
+   const previous=buildTemplate('allplay',snapshot)!;
+   expect(previous.rows?.length).toBeGreaterThan(0);
+   const scene=replaceSceneMetric(previous,'shootout',snapshot);
+   expect(scene.id).toBe(previous.id);expect(scene.metric).toBe('shootout');
    expect(scene.layout).toBe('duel');expect(scene.rows).toBeUndefined();
    expect(Number(scene.value?.replace(/,/g,''))).toBeCloseTo(scene.series!.reduce((n,r)=>n+r.value,0));
  });
