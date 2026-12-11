@@ -35,17 +35,19 @@ export async function GET(req:Request){
    return out;
   }
   async function players(){
-   const [metadata,matchups,drafts]=await Promise.all([getAllPlayersCached(undefined,opts),Promise.all(weeks.map(w=>getLeagueMatchups(id!,w,opts))),getLeagueDrafts(id!,opts).catch(()=>null)]);
+   const [metadata,matchups,drafts]=await Promise.all([getAllPlayersCached(undefined,{...opts,timeoutMs:15000}),Promise.all(weeks.map(w=>getLeagueMatchups(id!,w,opts))),getLeagueDrafts(id!,opts).catch(()=>null)]);
    let draftTeams:Map<string,number>|null=null;
    if(drafts){try{const picks=await Promise.all(drafts.filter(d=>d.status==='complete'&&String(d.season)===season).map(d=>getDraftPicks(d.draft_id,opts)));draftTeams=new Map(picks.flat().map(x=>[x.player_id,x.roster_id]));}catch{warnings.push('Draft contribution data unavailable.');}}else warnings.push('Draft contribution data unavailable.');
    const result=new Map<string,NonNullable<ExtraData['players']>[number]>();
    for(let i=0;i<matchups.length;i++){
     const rows=matchups[i];if(rows.length!==12||new Set(rows.map(x=>x.roster_id)).size!==12||rows.some(x=>!ids.has(x.roster_id)))throw new Error('Incomplete player matchup data');
-    for(const row of rows){if(!row.players_points||!row.starters?.length)throw new Error('Missing starter scoring data');
-     for(const pid of row.starters){if(!pid||pid==='0')continue;const score=row.players_points[pid];if(typeof score!=='number'||!Number.isFinite(score))throw new Error('Missing starter points');
+    for(const row of rows){if(!row.starters?.length)throw new Error('Missing starter lineup in week '+(i+1));
+     const starterPoints=(row as typeof row & {starters_points?:number[]}).starters_points;
+     for(const [slot,pid] of row.starters.entries()){if(!pid||pid==='0')continue;const score=row.players_points?.[pid]??starterPoints?.[slot];if(typeof score!=='number'||!Number.isFinite(score))throw new Error('Missing starter points in week '+(i+1));
       const meta=metadata[pid];if(!meta)throw new Error('Missing player identity');
       const key=row.roster_id+':'+pid,old=result.get(key);
-      const name=(meta.first_name+' '+meta.last_name).trim();
+      const name=[meta.first_name,meta.last_name].filter(Boolean).join(' ').trim()||String((meta as typeof meta & {full_name?:string}).full_name??'').trim();
+      if(!name)throw new Error('Missing player name');
       if(old){old.points+=score;old.starts++;if(score>old.high){old.high=score;old.week=i+1;}}
       else result.set(key,{id:pid,name,teamId:row.roster_id,points:score,starts:1,high:score,week:i+1,rookie:Number(meta.rookie_year)===Number(season)||(season===CURRENT_SEASON&&meta.rookie_year==null&&meta.years_exp===0),drafted:draftTeams?.get(pid)===row.roster_id});
      }
@@ -60,9 +62,9 @@ export async function GET(req:Request){
    return data.seasonTeams.filter(t=>years.includes(t.season)).map(t=>({season:t.season,teamName:t.teamName,points:t.pointsFor,wins:t.wins,games:t.wins+t.losses+t.ties}));
   }
   const [tx,pl,hi]=await Promise.allSettled([transactions(),players(),history()]);
-  if(tx.status==='fulfilled')extra.transactions=tx.value;else warnings.push('Transactions incomplete; transaction templates are disabled.');
-  if(pl.status==='fulfilled')extra.players=pl.value;else warnings.push('Starter scoring or player identities incomplete; player templates are disabled.');
-  if(hi.status==='fulfilled')extra.historical=hi.value;else warnings.push('Historical statistics unavailable; historical comparisons are disabled.');
+  if(tx.status==='fulfilled')extra.transactions=tx.value;else {console.warn('[wrapped] transactions',tx.reason);warnings.push('Transactions incomplete; transaction templates are disabled. Retry additional data.');}
+  if(pl.status==='fulfilled')extra.players=pl.value;else {console.warn('[wrapped] players',pl.reason);warnings.push('Starter scoring or player identities incomplete; MVP, ROY and player records are disabled. Retry additional data.');}
+  if(hi.status==='fulfilled')extra.historical=hi.value;else {console.warn('[wrapped] history',hi.reason);warnings.push('Historical statistics unavailable; historical comparisons are disabled.');}
   return reply(extra);
  }catch(e){console.error('[wrapped] extra data',e);return reply({error:'Additional statistics could not be loaded'},503);}
 }
