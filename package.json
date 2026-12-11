@@ -5,11 +5,12 @@
   "scripts": {
     "dev": "next dev --turbopack",
     "prebuild": "python3 scripts/apply-post-draft-readiness.py && python3 scripts/fix-home-taxi-update-pattern.py && python3 scripts/apply-home-taxi-update.py",
-    "build": "npm run verify:suggestion-submissions && npm run verify:suggestion-rules && npm run verify:voting-hub && npm run verify:historical-votes && npm run verify:ballot-notifications && npm run verify:widgets && npm run verify:post-draft && npm run verify:taxi && npm run verify:bot-memory && node scripts/migrate-on-build.mjs && next build",
+    "build": "npm run verify:suggestion-submissions && npm run verify:suggestion-rules && npm run verify:voting-hub && npm run verify:historical-votes && npm run verify:ballot-notifications && npm run verify:widgets && npm run verify:post-draft && npm run verify:taxi && npm run verify:bot-memory && npm run verify:wrapped && node scripts/migrate-on-build.mjs && next build",
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "verify:wrapped": "vitest run src/lib/wrapped/model.test.ts src/lib/wrapped/access.test.ts",
     "verify:widgets": "vitest run tests/widget-runtime-regression.test.ts",
     "verify:post-draft": "vitest run src/lib/newsletter/__tests__/post-draft-readiness.test.ts src/lib/newsletter/__tests__/queue-target.test.ts",
     "verify:taxi": "vitest run tests/home-taxi-regression.test.ts",
