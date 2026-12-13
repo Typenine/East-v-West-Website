@@ -40,14 +40,14 @@ export async function GET(req: NextRequest) {
     const signedUrl = await presignGet({ key, expiresSec: 90 });
     const upstream = await fetch(signedUrl, { cache: 'no-store' });
     if (!upstream.ok) throw new Error(`storage returned ${upstream.status}`);
-    const body = await upstream.arrayBuffer();
+    // Stream large issues rather than buffering the PDF in the function response.
+    if (!upstream.body) throw new Error('Empty storage response');
     const download = req.nextUrl.searchParams.get('download') === '1';
     const fileName = safeDownloadName(`${item.title || 'east-v-west-newsletter'}.pdf`);
-    return new Response(body, {
+    return new Response(upstream.body, {
       status: 200,
       headers: {
         'Content-Type': 'application/pdf',
-        'Content-Length': String(body.byteLength),
         'Content-Disposition': `${download ? 'attachment' : 'inline'}; filename="${fileName}"`,
         'Cache-Control': item.status === 'published' ? 'private, max-age=300' : 'no-store',
         'X-Content-Type-Options': 'nosniff',

@@ -7,13 +7,14 @@ import { extractUploadedPdfContinuity } from '@/lib/newsletter/uploaded-pdf-cont
 import { getDb } from '@/server/db/client';
 import { saveNewsletter } from '@/server/db/newsletter-queries';
 import { newsletters } from '@/server/db/schema';
-import { putObjectBytes } from '@/server/storage/r2';
+import { getObjectBytesForValidation, putObjectBytes } from '@/server/storage/r2';
+import { MAX_PDF_BYTES } from '@/lib/newsletter/pdf-upload';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
-const MAX_PDF_BYTES = 25 * 1024 * 1024;
+const UPLOADED_FILE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.pdf$/;
 const WEEKLESS_TYPES = new Set(['pre_draft', 'post_draft', 'preseason', 'offseason', 'special']);
 const ALLOWED_TYPES = new Set([
   'regular',
@@ -136,11 +137,6 @@ export async function POST(req: NextRequest) {
     return Response.json({ error: 'Invalid multipart form data.' }, { status: 400 });
   }
 
-  const fileValue = form.get('file');
-  if (!fileValue || typeof fileValue === 'string' || typeof fileValue.arrayBuffer !== 'function') {
-    return Response.json({ error: 'A PDF file is required.' }, { status: 400 });
-  }
-
   const title = String(form.get('title') || '').trim().slice(0, 200);
   const description = String(form.get('description') || '').trim().slice(0, 2500);
   const issueDate = String(form.get('issueDate') || new Date().toISOString().slice(0, 10)).trim().slice(0, 40);
@@ -155,23 +151,46 @@ export async function POST(req: NextRequest) {
     return Response.json({ error: 'A week from 1 through 18 is required for this episode type.' }, { status: 400 });
   }
 
-  if (fileValue.size <= 0 || fileValue.size > MAX_PDF_BYTES) {
+  const file = form.get('file');
+  const uploadedKey = String(form.get('uploadedKey') || '');
+  let bytes: Uint8Array;
+  let fileName: string;
+  if (uploadedKey) {
+    // Only read objects under this season's PDF prefix, never a client URL.
+    const prefix = `newsletter/uploads/${season}/`;
+    if (file !== null || !uploadedKey.startsWith(prefix) || !UPLOADED_FILE.test(uploadedKey.slice(prefix.length))) {
+      return Response.json({ error: 'Invalid PDF upload reference.' }, { status: 400 });
+    }
+    try {
+      bytes = await getObjectBytesForValidation(uploadedKey, MAX_PDF_BYTES);
+    } catch {
+      return Response.json({ error: 'Could not read the uploaded PDF from storage.' }, { status: 502 });
+    }
+    fileName = cleanFileName(String(form.get('fileName') || `${title}.pdf`));
+  } else {
+    if (!file || typeof file === 'string' || typeof file.arrayBuffer !== 'function') {
+      return Response.json({ error: 'A PDF file is required.' }, { status: 400 });
+    }
+    if (file.size > MAX_PDF_BYTES) return Response.json({ error: 'PDF exceeds 25 MB.' }, { status: 400 });
+    bytes = new Uint8Array(await file.arrayBuffer());
+    fileName = cleanFileName(file.name || `${title}.pdf`);
+  }
+  const size = bytes.byteLength;
+  if (!size || size > MAX_PDF_BYTES) {
     return Response.json({ error: 'PDF must be between 1 byte and 25 MB.' }, { status: 400 });
   }
 
-  const bytes = new Uint8Array(await fileValue.arrayBuffer());
   const signature = new TextDecoder().decode(bytes.slice(0, 5));
   if (signature !== '%PDF-') return Response.json({ error: 'The uploaded file is not a valid PDF.' }, { status: 400 });
 
-  const fileName = cleanFileName(fileValue.name || `${title}.pdf`);
-  const key = `newsletter/uploads/${season}/${randomUUID()}-${fileName}`;
+  const key = uploadedKey || `newsletter/uploads/${season}/${randomUUID()}-${fileName}`;
   const displayWeek = WEEKLESS_TYPES.has(episodeType) ? 0 : requestedWeek;
   const storageWeek = episodeType === 'special'
     ? Math.floor(Date.now() / 1000)
     : (EPISODE_WEEK_STORAGE[episodeType] ?? requestedWeek);
 
   try {
-    await putObjectBytes({ key, body: bytes, contentType: 'application/pdf' });
+    if (!uploadedKey) await putObjectBytes({ key, body: bytes, contentType: 'application/pdf' });
 
     // Read the actual uploaded issue now, while the bytes are in hand. This makes
     // external PDFs first-class continuity sources instead of opaque file links.
@@ -195,7 +214,7 @@ export async function POST(req: NextRequest) {
           fileName,
           description,
           issueDate,
-          size: fileValue.size,
+          size,
           source: 'admin-upload',
           // These names intentionally match the normal newsletter schema so the
           // existing publish-memory walker can consume uploaded issues unchanged.

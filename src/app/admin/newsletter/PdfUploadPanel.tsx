@@ -6,6 +6,7 @@ import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import Label from '@/components/ui/Label';
 import { Textarea } from '@/components/ui/Textarea';
+import { attachNewsletterPdf } from '@/lib/newsletter/pdf-upload';
 
 const WEEKLESS = new Set(['pre_draft', 'post_draft', 'preseason', 'offseason', 'special']);
 
@@ -38,7 +39,7 @@ export default function PdfUploadPanel({
     setResult(null);
     try {
       const form = new FormData();
-      form.set('file', file);
+      await attachNewsletterPdf(form, file, season);
       form.set('title', title);
       form.set('season', season);
       form.set('episodeType', episodeType);

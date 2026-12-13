@@ -190,6 +190,17 @@ export async function putObjectBytes(params: { key: string; body: Uint8Array | A
   await client.send(new PutObjectCommand({ Bucket: BUCKET(), Key: params.key, Body: body, ContentType: params.contentType || 'application/octet-stream' }));
 }
 
+// The range is inclusive. Read one extra byte so callers can reject oversized objects.
+export async function getObjectBytesForValidation(key: string, maxBytes: number): Promise<Uint8Array> {
+  await boot();
+  const client = getClient(chosenMode || 'path');
+  const { Body } = await client.send(new GetObjectCommand({
+    Bucket: BUCKET(), Key: key, Range: `bytes=0-${maxBytes}`,
+  }));
+  if (!Body) throw new Error('Missing uploaded object');
+  return Body.transformToByteArray();
+}
+
 export async function getObjectText(params: { key: string }): Promise<string | null> {
   await boot();
   const m: Mode = chosenMode || 'path';
