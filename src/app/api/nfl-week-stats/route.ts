@@ -1,11 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { selectPlayerStats, type WeekStats } from '@/lib/matchups/live';
 import { getNFLState, getNFLWeekStats } from '@/lib/utils/sleeper-api';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const TTL_MS = 15_000;
-const cache: Record<string, { ts: number; data: unknown }> = {};
+type Payload = { season: string; week: number; generatedAt: string; stats: WeekStats };
+const cache: Record<string, { ts: number; data: Payload }> = {};
+
+function sendStats(payload: Payload, playerList: string | null) {
+  if (!playerList) return NextResponse.json(payload);
+  const ids = playerList.split(',').map(id => id.trim()).filter(Boolean);
+  return NextResponse.json({ ...payload, stats: selectPlayerStats(payload.stats, ids) });
+}
 
 function clamp(n: number, min: number, max: number) {
   return Math.max(min, Math.min(max, n));
@@ -30,7 +38,7 @@ export async function GET(req: NextRequest) {
     const now = Date.now();
     const cached = cache[cacheKey];
     if (cached && now - cached.ts < TTL_MS) {
-      return NextResponse.json(cached.data, { status: 200 });
+      return sendStats(cached.data, searchParams.get('players'));
     }
 
     const stats = await getNFLWeekStats(season!, week);
@@ -43,7 +51,7 @@ export async function GET(req: NextRequest) {
     };
 
     cache[cacheKey] = { ts: now, data: payload };
-    return NextResponse.json(payload, { status: 200 });
+    return sendStats(payload, searchParams.get('players'));
   } catch (err) {
     console.error('nfl-week-stats API error', err);
     return NextResponse.json({ error: 'Failed to load week stats' }, { status: 500 });

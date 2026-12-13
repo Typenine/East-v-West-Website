@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMatchupLive } from './MatchupLive';
+import type { TeamStatus } from '@/lib/matchups/live';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { getTeamColors } from "@/lib/utils/team-utils";
 import { normalizeTeamCode } from "@/lib/constants/nfl-teams";
 import type { PlayerAvailabilityEntry } from "@/lib/utils/player-availability";
@@ -11,41 +13,6 @@ type PlayerRow = {
   pos?: string;
   team?: string;
   pts: number;
-};
-
-type TeamStatus = {
-  gameId: string;
-  opponent?: string;
-  isHome: boolean;
-  startDate: string;
-  state: "pre" | "in" | "post";
-  period?: number;
-  displayClock?: string;
-  possessionTeam?: string;
-  scoreFor?: number;
-  scoreAgainst?: number;
-  isRedZone?: boolean;
-};
-
-type ScoreboardPayload = {
-  week: number;
-  generatedAt: string;
-  teamStatuses: Record<string, TeamStatus>;
-};
-
-type PlayerBaseline = {
-  mean: number;
-  stddev: number;
-  games: number;
-  last3Avg: number;
-  decayedMean: number;
-};
-
-type BaselinesPayload = {
-  season: string;
-  players: number;
-  modelVersion?: string;
-  baselines: Record<string, PlayerBaseline>;
 };
 
 type WPModel = {
@@ -166,23 +133,8 @@ function contextMultiplier(
   return { meanMul, sdMul };
 }
 
-export default function WinProbability({
-  week,
-  season,
-  leftTeamName,
-  rightTeamName,
-  leftTotal,
-  rightTotal,
-  leftStarters,
-  rightStarters,
-  currentWeek,
-  variant = "card",
-  side,
-  bordered = true,
-  availability,
-}: {
+type ProbabilityInputs = {
   week: number;
-  season: string;
   leftTeamName: string;
   rightTeamName: string;
   leftTotal: number;
@@ -190,37 +142,15 @@ export default function WinProbability({
   leftStarters: PlayerRow[];
   rightStarters: PlayerRow[];
   currentWeek: number;
-  variant?: "card" | "inline";
-  side?: "left" | "right";
-  bordered?: boolean;
   availability?: Record<string, PlayerAvailabilityEntry>;
-}) {
-  const [board, setBoard] = useState<ScoreboardPayload | null>(null);
-  const [baselines, setBaselines] = useState<Record<string, PlayerBaseline>>({});
-  const [wpModel, setWpModel] = useState<WPModel | null>(null);
-  const [statsLive, setStatsLive] = useState<Record<string, Record<string, number | undefined>>>({});
-  const [pointsMap, setPointsMap] = useState<Record<string, number>>({});
-  const [lastUpdated, setLastUpdated] = useState("");
-  const scoreboardTimer = useRef<number | null>(null);
-  const pointsTimer = useRef<number | null>(null);
+};
 
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      try {
-        const response = await fetch(`/api/nfl-scoreboard?week=${week}&season=${encodeURIComponent(season)}`, { cache: "no-store" });
-        if (!response.ok) return;
-        const payload = (await response.json()) as ScoreboardPayload;
-        if (!cancelled) setBoard(payload);
-      } catch {}
-    }
-    load();
-    scoreboardTimer.current = window.setInterval(load, 30000);
-    return () => {
-      cancelled = true;
-      if (scoreboardTimer.current) window.clearInterval(scoreboardTimer.current);
-    };
-  }, [week, season]);
+function useWinProbability({
+  week, leftTeamName, rightTeamName, leftTotal, rightTotal, leftStarters, rightStarters, currentWeek, availability,
+}: ProbabilityInputs) {
+  const { board, statsLive, pointsMap, baselines } = useMatchupLive();
+  const [wpModel, setWpModel] = useState<WPModel | null>(null);
+  const [lastUpdated, setLastUpdated] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -237,64 +167,6 @@ export default function WinProbability({
       cancelled = true;
     };
   }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    const ids = Array.from(new Set([...leftStarters, ...rightStarters].map((player) => player.id)));
-    if (!ids.length) return;
-
-    async function load() {
-      try {
-        const url = `/api/player-baselines?season=${encodeURIComponent(season)}&players=${ids.join(",")}&v=statline-v3.4-free-context`;
-        const response = await fetch(url, { cache: "no-store" });
-        if (!response.ok) return;
-        const payload = (await response.json()) as BaselinesPayload;
-        if (!cancelled) setBaselines(payload.baselines || {});
-      } catch {}
-    }
-    load();
-    return () => {
-      cancelled = true;
-    };
-  }, [leftStarters, rightStarters, season]);
-
-  useEffect(() => {
-    let cancelled = false;
-    async function loadStats() {
-      try {
-        const response = await fetch(`/api/nfl-week-stats?season=${encodeURIComponent(season)}&week=${week}`, { cache: "no-store" });
-        if (!response.ok) return;
-        const payload = await response.json();
-        if (!cancelled) {
-          setStatsLive((payload?.stats ?? {}) as Record<string, Record<string, number | undefined>>);
-        }
-      } catch {}
-    }
-    loadStats();
-    const id = window.setInterval(loadStats, 30000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(id);
-    };
-  }, [season, week]);
-
-  useEffect(() => {
-    let cancelled = false;
-    async function loadPoints() {
-      try {
-        const response = await fetch(`/api/matchup-points?week=${week}`, { cache: "no-store" });
-        if (!response.ok) return;
-        const payload = await response.json();
-        if (!cancelled) setPointsMap((payload?.playerPoints || {}) as Record<string, number>);
-      } catch {}
-    }
-    loadPoints();
-    pointsTimer.current = window.setInterval(loadPoints, 30000);
-    return () => {
-      cancelled = true;
-      if (pointsTimer.current) window.clearInterval(pointsTimer.current);
-    };
-  }, [week]);
 
   const statuses = useMemo(() => board?.teamStatuses ?? {}, [board?.teamStatuses]);
   const isPastWeek = useMemo(
@@ -395,9 +267,16 @@ export default function WinProbability({
     const leftTotals: number[] = [];
     const rightTotals: number[] = [];
 
+    // Reuse the same random draws for unchanged inputs across SSR, hydration and refreshes.
+    // Park-Miller keeps draw order independent of other simulations on the page.
+    let seed = 104729;
+    const random = () => {
+      seed = (seed * 48271) % 2147483647;
+      return seed / 2147483647;
+    };
     function sampleNormal(mean: number, sd: number): number {
-      const u = 1 - Math.random();
-      const v = 1 - Math.random();
+      const u = 1 - random();
+      const v = 1 - random();
       const z = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
       return mean + sd * z;
     }
@@ -479,6 +358,27 @@ export default function WinProbability({
   const leftBarColor = getTeamColors(leftTeamName).secondary || "var(--accent)";
   const rightBarColor = getTeamColors(rightTeamName).secondary || "var(--accent)";
 
+  return { leftTeamName, rightTeamName, leftPct, rightPct, leftBarColor, rightBarColor,
+    projectionState, calibrated, liveTotals, counts, lastUpdated };
+}
+
+const ProbabilityContext = createContext<ReturnType<typeof useWinProbability> | null>(null);
+
+export function WinProbabilityProvider({ children, ...inputs }: ProbabilityInputs & { children: ReactNode }) {
+  const value = useWinProbability(inputs);
+  return <ProbabilityContext.Provider value={value}>{children}</ProbabilityContext.Provider>;
+}
+
+export default function WinProbability({ variant = "card", side, bordered = true }: {
+  variant?: "card" | "inline";
+  side?: "left" | "right";
+  bordered?: boolean;
+}) {
+  const value = useContext(ProbabilityContext);
+  if (!value) throw new Error('Missing WinProbabilityProvider');
+  const { leftTeamName, rightTeamName, leftPct, rightPct, leftBarColor, rightBarColor,
+    projectionState, calibrated, liveTotals, counts, lastUpdated } = value;
+
   if (variant === "inline") {
     return (
       <>
@@ -506,7 +406,7 @@ export default function WinProbability({
               <div className="h-full" style={{ width: `${rightPct}%`, backgroundColor: rightBarColor }} />
             </div>
             <div className="mt-1 text-[0.7rem] text-[var(--muted)]">
-              Proj {projectionState.rightProjected.toFixed(1)} · WP 95% CI: {(calibrated.ci[0] * 100).toFixed(0)}%–{(calibrated.ci[1] * 100).toFixed(0)}%
+              Proj {projectionState.rightProjected.toFixed(1)} · WP 95% CI: {((1 - calibrated.ci[1]) * 100).toFixed(0)}%–{((1 - calibrated.ci[0]) * 100).toFixed(0)}%
             </div>
           </div>
         )}
@@ -518,7 +418,7 @@ export default function WinProbability({
     <div className="mb-6 evw-surface border border-[var(--border)] rounded-md p-4">
       <div className="flex items-center justify-between mb-2">
         <h3 className="text-sm font-semibold">Win Probability (calibrated)</h3>
-        <div className="text-xs text-[var(--muted)]">Auto-updates every 30s</div>
+        <div className="text-xs text-[var(--muted)]">Updates every 30s during live games</div>
       </div>
       <div className="text-xs text-[var(--muted)] mb-3">
         Monte Carlo over V3 projections with live fantasy scoring, time remaining, and game context.

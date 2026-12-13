@@ -1,5 +1,7 @@
 "use client";
 
+import { useMatchupLive } from './MatchupLive';
+import type { TeamStatus } from '@/lib/matchups/live';
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import Image from "next/image";
@@ -15,43 +17,6 @@ export type PlayerRow = {
   pos?: string;
   team?: string;
   pts: number;
-};
-
-type TeamStatus = {
-  gameId: string;
-  opponent?: string;
-  isHome: boolean;
-  startDate: string;
-  state: "pre" | "in" | "post";
-  period?: number;
-  displayClock?: string;
-  possessionTeam?: string;
-  scoreFor?: number;
-  scoreAgainst?: number;
-  isRedZone?: boolean;
-};
-
-type ScoreboardPayload = {
-  week: number;
-  generatedAt: string;
-  teamStatuses: Record<string, TeamStatus>;
-  games: Array<{
-    id: string;
-    startDate: string;
-    state: "pre" | "in" | "post";
-    period?: number;
-    displayClock?: string;
-    home: { code?: string; score?: number };
-    away: { code?: string; score?: number };
-    possessionTeam?: string;
-  }>;
-};
-
-type BaselinesPayload = {
-  season: string;
-  players: number;
-  modelVersion?: string;
-  baselines: Record<string, { mean: number; stddev: number; games: number; last3Avg: number; decayedMean: number }>;
 };
 
 function formatKickoff(dateIso?: string) {
@@ -148,13 +113,13 @@ function statusLabelFor(team: string | undefined, statuses: Record<string, TeamS
   return { label: `${matchup} • ${parts || "In Progress"}`.trim(), bucket: "IP", possession: !!possess };
 }
 
-function sumByPositionOrdered(players: PlayerRow[]) {
+function sumByPositionOrdered(players: PlayerRow[], points: Record<string, number>) {
   const ORDER = ["QB", "RB", "WR", "TE", "K", "DEF"] as const;
   const totals: Record<string, number> = { QB: 0, RB: 0, WR: 0, TE: 0, K: 0, DEF: 0 };
   for (const p of players) {
     const key = (p.pos || "").toUpperCase();
     if (!key || totals[key] === undefined) continue;
-    totals[key] += p.pts || 0;
+    totals[key] += points[p.id] ?? p.pts ?? 0;
   }
   return (ORDER as readonly string[]).map((pos) => [pos, totals[pos] || 0] as [string, number]);
 }
@@ -249,9 +214,9 @@ export default function RosterColumn({
   season,
   currentWeek,
   totalPts,
+  rosterId,
   starters,
   bench,
-  stats,
   headerExtras,
   availability,
 }: {
@@ -261,28 +226,21 @@ export default function RosterColumn({
   season: string;
   currentWeek: number;
   totalPts: number;
+  rosterId: number;
   starters: PlayerRow[];
   bench: PlayerRow[];
-  stats?: Record<string, Partial<Record<string, number>>>;
   headerExtras?: ReactNode;
   availability?: Record<string, PlayerAvailabilityEntry>;
 }) {
-  const [board, setBoard] = useState<ScoreboardPayload | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const timer = useRef<number | null>(null);
-  const statsTimer = useRef<number | null>(null);
-  const [statsLive, setStatsLive] = useState<Record<string, Partial<Record<string, number>>>>(stats || {});
+  const { board, error, statsLive, pointsMap, rosterPoints, baselines: baselinesMap } = useMatchupLive();
   const [showDelta, setShowDelta] = useState(false);
   const prevPtsRef = useRef<Record<string, number>>({});
   const [deltaMap, setDeltaMap] = useState<Record<string, number>>({});
-  const [pointsMap, setPointsMap] = useState<Record<string, number>>({});
-  const pointsTimer = useRef<number | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerPlayer, setDrawerPlayer] = useState<PlayerRow | null>(null);
   const [filter, setFilter] = useState<'ALL' | 'IP' | 'YTP' | 'FIN'>('ALL');
   const [flashOn, setFlashOn] = useState<Record<string, boolean>>({});
   const flashTimersRef = useRef<Record<string, number>>({});
-  const [baselinesMap, setBaselinesMap] = useState<Record<string, { mean: number; stddev: number; games: number; last3Avg: number; decayedMean: number }>>({});
 
   useEffect(() => {
     const ids = [...starters, ...bench].map(p => p.id);
@@ -310,83 +268,6 @@ export default function RosterColumn({
     }
   }, [deltaMap, starters, bench]);
 
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      try {
-        setError(null);
-        const res = await fetch(`/api/nfl-scoreboard?week=${week}&season=${encodeURIComponent(season)}`, { cache: "no-store" });
-        if (!res.ok) throw new Error("scoreboard fetch failed");
-        const data = (await res.json()) as ScoreboardPayload;
-        if (!cancelled) setBoard(data);
-      } catch {
-        if (!cancelled) setError("Live status unavailable");
-      }
-    }
-    load();
-    timer.current = window.setInterval(load, 30000);
-    return () => {
-      cancelled = true;
-      if (timer.current) window.clearInterval(timer.current);
-    };
-  }, [week, season]);
-
-  useEffect(() => {
-    let cancelled = false;
-    async function loadStats() {
-      try {
-        const res = await fetch(`/api/nfl-week-stats?season=${encodeURIComponent(season)}&week=${week}`, { cache: 'no-store' });
-        if (!res.ok) return;
-        const j = await res.json();
-        const next = (j?.stats ?? {}) as Record<string, Partial<Record<string, number>>>;
-        if (!cancelled) setStatsLive(next);
-      } catch {}
-    }
-    setStatsLive(stats || {});
-    loadStats();
-    statsTimer.current = window.setInterval(loadStats, 30000);
-    return () => {
-      cancelled = true;
-      if (statsTimer.current) window.clearInterval(statsTimer.current);
-    };
-  }, [season, week, stats]);
-
-  useEffect(() => {
-    let cancelled = false;
-    async function loadPoints() {
-      try {
-        const r = await fetch(`/api/matchup-points?week=${week}`, { cache: 'no-store' });
-        if (!r.ok) return;
-        const j = await r.json();
-        const pm = (j?.playerPoints || {}) as Record<string, number>;
-        if (!cancelled) setPointsMap(pm);
-      } catch {}
-    }
-    loadPoints();
-    pointsTimer.current = window.setInterval(loadPoints, 30000);
-    return () => {
-      cancelled = true;
-      if (pointsTimer.current) window.clearInterval(pointsTimer.current);
-    };
-  }, [week]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const ids = Array.from(new Set([...starters, ...bench].map((p) => p.id)));
-    if (ids.length === 0) return;
-    async function load() {
-      try {
-        const url = `/api/player-baselines?season=${encodeURIComponent(season)}&players=${ids.join(',')}&v=statline-v3.4-free-context`;
-        const r = await fetch(url, { cache: 'no-store' });
-        if (!r.ok) return;
-        const j = (await r.json()) as BaselinesPayload;
-        if (!cancelled) setBaselinesMap(j.baselines || {});
-      } catch {}
-    }
-    load();
-    return () => { cancelled = true; };
-  }, [season, starters, bench]);
-
   const statuses = useMemo(() => board?.teamStatuses ?? {}, [board?.teamStatuses]);
   const isPastWeek = useMemo(() => Number.isFinite(currentWeek) && week < currentWeek, [week, currentWeek]);
 
@@ -409,8 +290,8 @@ export default function RosterColumn({
     return { ytp, ip, fin, playersRemaining };
   }, [starters, statuses, isPastWeek]);
 
-  const posTotals = useMemo(() => sumByPositionOrdered(starters), [starters]);
-  const benchTotal = useMemo(() => bench.reduce((sum, b) => sum + (b.pts || 0), 0), [bench]);
+  const posTotals = useMemo(() => sumByPositionOrdered(starters, pointsMap), [starters, pointsMap]);
+  const benchTotal = useMemo(() => bench.reduce((sum, b) => sum + (pointsMap[b.id] ?? b.pts ?? 0), 0), [bench, pointsMap]);
   const teamDelta = useMemo(() => starters.reduce((acc, p) => acc + (deltaMap[p.id] || 0), 0), [deltaMap, starters]);
   const teamStyle = getTeamColorStyle(colorTeam);
 
@@ -511,7 +392,7 @@ export default function RosterColumn({
           <CardTitle className="text-current">{title}</CardTitle>
           <div className="ml-auto flex items-center gap-4">
             <div className="text-right leading-tight">
-              <div className="text-lg font-extrabold">{totalPts.toFixed(2)}</div>
+              <div className="text-lg font-extrabold">{(rosterPoints[rosterId] ?? totalPts).toFixed(2)}</div>
               <div className="text-sm font-semibold">Proj {projTeamTotal.toFixed(1)}</div>
             </div>
             <div className="flex items-center gap-2">

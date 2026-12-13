@@ -13,7 +13,9 @@ import {
   type SleeperPlayer,
 } from '@/lib/utils/sleeper-api';
 import RosterColumn, { type PlayerRow } from '@/components/matchups/RosterColumn';
-import WinProbability from '@/components/matchups/WinProbability';
+import MatchupLive from '@/components/matchups/MatchupLive';
+import { selectPlayerStats } from '@/lib/matchups/live';
+import WinProbability, { WinProbabilityProvider } from '@/components/matchups/WinProbability';
 import OpponentScoutingReport from '@/components/matchups/OpponentScoutingReport';
 import { buildPlayerAvailabilitySnapshot } from '@/lib/utils/player-availability';
 
@@ -153,66 +155,55 @@ export default async function MatchupDetailPage({ params }: { params?: Promise<R
           }
         />
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-          <RosterColumn
-            title={bName}
-            colorTeam={bName}
+        <MatchupLive
+          key={season + '-' + week + '-' + matchupId}
+          season={season}
+          week={week}
+          currentWeek={currentWeek}
+          players={playerIds.join(',')}
+          initialStats={selectPlayerStats(weekStats, playerIds)}
+        >
+          <WinProbabilityProvider
             week={week}
-            season={season}
             currentWeek={currentWeek}
-            totalPts={bPts}
-            starters={bStarters}
-            bench={bBench}
-            stats={weekStats}
+            leftTeamName={bName}
+            rightTeamName={aName}
+            leftTotal={bPts}
+            rightTotal={aPts}
+            leftStarters={bStarters}
+            rightStarters={aStarters}
             availability={availability}
-            headerExtras={
-              <WinProbability
+          >
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+              <RosterColumn
+                title={bName}
+                colorTeam={bName}
                 week={week}
                 season={season}
-                leftTeamName={bName}
-                rightTeamName={aName}
-                leftTotal={bPts}
-                rightTotal={aPts}
-                leftStarters={bStarters as PlayerRow[]}
-                rightStarters={aStarters as PlayerRow[]}
                 currentWeek={currentWeek}
-                variant="inline"
-                side="left"
-                bordered={false}
+                rosterId={b.roster_id}
+                totalPts={bPts}
+                starters={bStarters}
+                bench={bBench}
                 availability={availability}
+                headerExtras={<WinProbability variant="inline" side="left" bordered={false} />}
               />
-            }
-          />
-          <RosterColumn
-            title={aName}
-            colorTeam={aName}
-            week={week}
-            season={season}
-            currentWeek={currentWeek}
-            totalPts={aPts}
-            starters={aStarters}
-            bench={aBench}
-            stats={weekStats}
-            availability={availability}
-            headerExtras={
-              <WinProbability
+              <RosterColumn
+                title={aName}
+                colorTeam={aName}
                 week={week}
                 season={season}
-                leftTeamName={bName}
-                rightTeamName={aName}
-                leftTotal={bPts}
-                rightTotal={aPts}
-                leftStarters={bStarters as PlayerRow[]}
-                rightStarters={aStarters as PlayerRow[]}
                 currentWeek={currentWeek}
-                variant="inline"
-                side="right"
-                bordered={false}
+                rosterId={a.roster_id}
+                totalPts={aPts}
+                starters={aStarters}
+                bench={aBench}
                 availability={availability}
+                headerExtras={<WinProbability variant="inline" side="right" bordered={false} />}
               />
-            }
-          />
-        </div>
+            </div>
+          </WinProbabilityProvider>
+        </MatchupLive>
 
         <OpponentScoutingReport
           leagueId={leagueId}
