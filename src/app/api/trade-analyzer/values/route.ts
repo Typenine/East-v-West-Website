@@ -1,10 +1,8 @@
 import { NextResponse } from 'next/server';
 import type { TradeValue } from '@/lib/types/trade-analyzer';
-import { getObjectText, putObjectText } from '@/server/storage/r2';
-import { getKV } from '@/lib/server/kv';
+import { getObjectText } from '@/server/storage/r2';
 
 const KTC_R2_KEY = 'trade-analyzer/ktc.json';
-const KTC_R2_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -38,7 +36,15 @@ export type { TradeValue };
 
 // --- Cache ---
 
-interface ValueSources { fantasyCalc: boolean; keepTradeCut: boolean; fcCount: number; ktcCount: number; ktcMatched: number; ktcMatchRate: number }
+interface ValueSources {
+  fantasyCalc: boolean;
+  keepTradeCut: boolean;
+  fcCount: number;
+  ktcCount: number;
+  ktcMatched: number;
+  ktcMatchRate: number;
+  ktcUpdatedAt: string | null;
+}
 let cache: { ts: number; data: Record<string, TradeValue>; sources: ValueSources } | null = null; // bump to bust: v9
 const CACHE_TTL = 6 * 60 * 60 * 1000; // 6 hours
 
@@ -54,150 +60,19 @@ async function fetchFantasyCalc(): Promise<FantasyCalcPlayer[]> {
   return res.json();
 }
 
-// Scrape a single KTC dynasty-rankings HTML page (format=0 = Superflex)
-async function fetchKTCPage(page: number): Promise<string> {
-  const url = `https://keeptradecut.com/dynasty-rankings?page=${page}&filters=QB%7CWR%7CRB%7CTE%7CRDP&format=0`;
-  const res = await fetch(url, {
-    headers: {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
-      'Accept-Language': 'en-US,en;q=0.9',
-      'Referer': 'https://keeptradecut.com/',
-    },
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!res.ok) throw new Error(`KTC page ${page}: ${res.status}`);
-  return res.text();
-}
-
-// Parse KTC HTML — handles nested tags (2025 KTC markup)
-function parseKTCHtml(html: string): KTCPlayer[] {
-  const players: KTCPlayer[] = [];
-
-  // Split on each onePlayer block (start after the first match, skip header)
-  const blocks = html.split(/<div\s+class="onePlayer"\s*>/);
-  blocks.shift(); // remove everything before first onePlayer
-
-  for (const block of blocks) {
-    // The split boundary (<div class="onePlayer">) already isolates each player block.
-    // Nested divs mean we must NOT truncate at the first </div>.
-    const b = block;
-
-    // Player name: inside <a href="...">Name</a> within <div class="player-name">
-    const nameMatch = b.match(/class="player-name"[\s\S]*?<a[^>]*>([^<]+)</);
-    if (!nameMatch) continue;
-    const playerName = nameMatch[1].trim();
-
-    // Team: separate <span class="player-team">TEAM</span>
-    const teamMatch = b.match(/class="player-team"[^>]*>([^<]+)</);
-    const team = teamMatch ? teamMatch[1].trim() : '';
-
-    // Superflex value: <div class="value"><p>9999</p></div>
-    const valueMatch = b.match(/class="value"[\s\S]*?<p>(\d+)<\/p>/);
-    if (!valueMatch) continue;
-    const value = parseInt(valueMatch[1].trim(), 10);
-    if (!value || isNaN(value)) continue;
-
-    // Position rank e.g. "RB1" inside <p class="position">RB1</p> within <div class="position-team">
-    const posMatch = b.match(/class="position-team"[\s\S]*?<p\s+class="position">([A-Z]+\d*)<\/p>/);
-    const position = posMatch ? posMatch[1].trim().replace(/\d.*$/, '').toUpperCase() : '';
-
-    // Age: <p class="position hidden-xs">24.3 y.o.</p>
-    const ageMatch = b.match(/class="position hidden-xs"[^>]*>([\d.]+)/);
-    const age = ageMatch ? parseFloat(ageMatch[1].trim()) : undefined;
-
-    if (!playerName) continue;
-    players.push({ playerName, position, team, age, value });
-  }
-
-  return players;
-}
-
-// Fetch all 10 pages in parallel, parse, and deduplicate
-async function scrapeKTCLive(): Promise<KTCPlayer[]> {
-  const pages = Array.from({ length: 10 }, (_, i) => i);
-  const results = await Promise.allSettled(pages.map(fetchKTCPage));
-  const players: KTCPlayer[] = [];
-  for (const r of results) {
-    if (r.status === 'fulfilled') players.push(...parseKTCHtml(r.value));
-  }
-  return players;
-}
-
-// Read KTC from R2 (written by scripts/refresh-ktc.ts on a residential IP).
-// Falls back to live scraping if R2 is unavailable or stale.
-/**
- * The R2 value file is the cross-deployment cache. Previous behavior scraped
- * 10 public pages on *every* cold Vercel instance once R2 exceeded 24 hours.
- * Preserve live refreshes, write successful updates back to R2, and serve the
- * most recently stored values if an upstream scrape is blocked.
- */
-async function fetchKTC(): Promise<KTCPlayer[]> {
-  let lastStored: KTCPlayer[] = [];
-  try {
-    const text = await getObjectText({ key: KTC_R2_KEY });
-    if (text) {
-      const stored = JSON.parse(text) as { players?: KTCPlayer[]; updatedAt?: string };
-      if (Array.isArray(stored.players) && stored.players.length) {
-        lastStored = stored.players;
-        const age = Date.now() - Date.parse(stored.updatedAt || '');
-        if (Number.isFinite(age) && age >= 0 && age < KTC_R2_TTL_MS) {
-          return lastStored;
-        }
-      }
-    }
-  } catch (e) {
-    console.warn('[trade-analyzer] Could not read stored KTC values:', e);
-  }
-
-  // A brief shared retry delay prevents every new deployment from re-running
-  // the same blocked scrape. This only applies when we have usable saved data.
-  // Without KV, retaining the normal live-refresh path is safer than refusing
-  // to update source values.
-  let kv: Awaited<ReturnType<typeof getKV>> = null;
-  if (lastStored.length) {
-    try {
-      kv = await getKV();
-      const nextRetry = kv ? Number(await kv.get('evw:ktc:next-scrape-at')) : 0;
-      if (Number.isFinite(nextRetry) && nextRetry > Date.now()) {
-        return lastStored;
-      }
-      if (kv) {
-        await kv.set('evw:ktc:next-scrape-at', String(Date.now() + 60 * 60 * 1000));
-        if (kv.expire) await kv.expire('evw:ktc:next-scrape-at', 3600);
-      }
-    } catch {
-      // Missing KV must never prevent trade values from loading.
-    }
-  }
-
-  const live = await scrapeKTCLive();
-  // A blocked/partial page load must never overwrite a previously complete
-  // KTC dataset. The user's trade values stay available and accurate.
-  if (lastStored.length && live.length < lastStored.length * 0.75) {
-    console.warn('[trade-analyzer] KTC refresh incomplete, preserving saved data');
-    return lastStored;
-  }
-  if (live.length > 0) {
-    // Keep the data reusable by all regions and all subsequent deployments.
-    // Refreshing the existing R2 object preserves the same format and callers.
-    try {
-      await putObjectText({
-        key: KTC_R2_KEY,
-        text: JSON.stringify({ updatedAt: new Date().toISOString(), players: live }),
-      });
-      if (kv) await kv.del('evw:ktc:next-scrape-at').catch(() => undefined);
-    } catch (error) {
-      console.warn('[trade-analyzer] Live KTC values loaded but R2 refresh failed:', error);
-    }
-    return live;
-  }
-
-  if (lastStored.length) {
-    console.warn('[trade-analyzer] KTC live refresh unavailable, using last saved values');
-    return lastStored;
-  }
-  return [];
+// KTC is imported through the existing admin upload. Reading a snapshot must
+// never fetch HTML or overwrite stored rankings, including on cold starts.
+async function fetchKTC(): Promise<{ players: KTCPlayer[]; updatedAt: string | null }> {
+  const raw = await getObjectText({ key: KTC_R2_KEY });
+  if (!raw) return { players: [], updatedAt: null };
+  const stored = JSON.parse(raw) as { players?: KTCPlayer[]; updatedAt?: string };
+  const timestamp = Date.parse(stored?.updatedAt ?? '');
+  return {
+    players: Array.isArray(stored?.players)
+      ? stored.players.filter(p => typeof p?.playerName === 'string' && p.playerName.trim() && Number.isFinite(p.value))
+      : [],
+    updatedAt: Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null,
+  };
 }
 
 // --- Helpers ---
@@ -664,19 +539,20 @@ export async function GET() {
   }
 
   if (ktcResult.status === 'fulfilled') {
-    ktc = ktcResult.value;
-    ktcOk = ktc.length > 0; // only green if we actually parsed player data
-    if (!ktcOk) console.error('[trade-analyzer] KTC fetch returned 0 players (possible Cloudflare block)');
+    ktc = ktcResult.value.players;
+    ktcOk = ktc.length > 0;
+    if (!ktcOk) console.warn('[trade-analyzer] No saved KTC values available');
   } else {
     console.error('[trade-analyzer] KTC fetch failed:', ktcResult.reason);
   }
 
-  if (!fcOk && !ktcOk) {
+  // FantasyCalc supplies the player IDs for the merged set. Never cache an empty board.
+  if (!fcOk) {
     // If we have stale cache, return it
     if (cache) {
-      return NextResponse.json({ values: cache.data, cached: true, stale: true, updatedAt: new Date(cache.ts).toISOString() });
+      return NextResponse.json({ values: cache.data, cached: true, stale: true, sources: cache.sources, updatedAt: new Date(cache.ts).toISOString() });
     }
-    return NextResponse.json({ error: 'Both value sources unavailable' }, { status: 502 });
+    return NextResponse.json({ error: 'FantasyCalc values unavailable' }, { status: 502 });
   }
 
   const { values: merged, stats } = mergeValues(fc, ktc);
@@ -687,6 +563,7 @@ export async function GET() {
     keepTradeCut: ktcOk,
     fcCount: fc.length,
     ktcCount: ktc.length,
+    ktcUpdatedAt: ktcResult.status === 'fulfilled' ? ktcResult.value.updatedAt : null,
     ktcMatched: stats.ktcMatched,
     ktcMatchRate,
   };

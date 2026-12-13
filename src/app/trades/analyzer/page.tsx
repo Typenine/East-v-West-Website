@@ -1331,7 +1331,9 @@ function TradeAnalyzerContent() {
   const [sideB, setSideB] = useState<SelectedAsset[]>([]);
   const [source, setSource] = useState<ValueSource>('avg');
   const [isAdmin, setIsAdmin] = useState(false);
-  const [dataSources, setDataSources] = useState<{ fantasyCalc: boolean; keepTradeCut: boolean; fcCount?: number; ktcCount?: number; ktcMatchRate?: number } | null>(null);
+  const [dataSources, setDataSources] = useState<{ fantasyCalc: boolean; keepTradeCut: boolean; fcCount?: number; ktcCount?: number; ktcMatchRate?: number; ktcUpdatedAt?: string | null } | null>(null);
+  const ktcDate = dataSources?.ktcUpdatedAt ? new Date(dataSources.ktcUpdatedAt) : null;
+  const ktcIsOld = !ktcDate || Date.now() - ktcDate.getTime() > 24 * 60 * 60 * 1000;
   const [suggestDismissed, setSuggestDismissed] = useState(false);
   const [discoveryView, setDiscoveryView] = useState<'build' | 'browse'>('build');
   const [browseSide, setBrowseSide] = useState<'A' | 'B'>('A');
@@ -1486,11 +1488,16 @@ function TradeAnalyzerContent() {
         actions={isAdmin ? (
           <div className="flex flex-wrap items-center justify-end gap-2">
             {dataSources && (
-              <div className="flex items-center gap-1.5 text-[10px] text-[var(--muted)]">
+              <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-[var(--muted)]">
                 <span className={`w-2 h-2 rounded-full ${dataSources.fantasyCalc ? 'bg-green-500' : 'bg-red-500'}`} />
                 <span>FC {dataSources.fcCount != null ? `(${dataSources.fcCount})` : ''}</span>
-                <span className={`w-2 h-2 rounded-full ml-1 ${dataSources.keepTradeCut ? 'bg-green-500' : 'bg-red-500'}`} />
+                <span className={`w-2 h-2 rounded-full ml-1 ${!dataSources.keepTradeCut ? 'bg-red-500' : ktcIsOld ? 'bg-amber-500' : 'bg-green-500'}`} />
                 <span>KTC {dataSources.ktcCount != null ? `(${dataSources.ktcCount})` : ''}{dataSources.ktcMatchRate != null ? ` · ${dataSources.ktcMatchRate}% matched` : ''}</span>
+                {dataSources.keepTradeCut && (
+                  <span title="KeepTradeCut values come from the last imported snapshot.">
+                    {ktcDate ? 'Saved ' + ktcDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Snapshot date unknown'}
+                  </span>
+                )}
               </div>
             )}
             <ValueSourceToggle source={source} onChange={setSource} ktcAvailable={!!(dataSources?.ktcCount && dataSources.ktcCount > 0)} />
