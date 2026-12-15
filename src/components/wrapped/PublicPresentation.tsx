@@ -41,8 +41,8 @@ export default function PublicPresentation({snapshot,scenes,name,music,sound}:{s
   const html=document.documentElement,body=document.body;
   const oldHtml=html.style.overflow,oldBody=body.style.overflow,oldOverscroll=body.style.overscrollBehavior;
   html.style.overflow='hidden';body.style.overflow='hidden';body.style.overscrollBehavior='none';
-  return()=>{html.style.overflow=oldHtml;body.style.overflow=oldBody;body.style.overscrollBehavior=oldOverscroll;audioRequest.current++;audio.current?.close();audio.current=null;if(hold.current!==null)window.clearTimeout(hold.current);};
- },[]);
+  return()=>{html.style.overflow=oldHtml;body.style.overflow=oldBody;body.style.overscrollBehavior=oldOverscroll;stopAudio();audio.current?.close();audio.current=null;if(hold.current!==null)window.clearTimeout(hold.current);};
+ },[stopAudio]);
  // One clock per scene. A long press, pause, or backgrounded browser freezes the story.
  useEffect(()=>{
   if(!active||!current)return;
@@ -106,7 +106,7 @@ export default function PublicPresentation({snapshot,scenes,name,music,sound}:{s
    <button className="ws-story-start" onClick={start}>View recap <span aria-hidden="true">▸</span></button>
    {music&&<button className="ws-story-credits-link" onClick={()=>setCredits(true)}>Credits</button>}
   </div>:finished?<div className="ws-story-gate ws-story-end">
-   <Logo brand={snapshot.league} large/><div className="ws-story-intro"><span>{snapshot.season} WRAPPED</span><h1>THAT'S<br/>A WRAP.</h1><p>{name}</p></div>
+   <Logo brand={snapshot.league} large/><div className="ws-story-intro"><span>{snapshot.season} WRAPPED</span><h1>THAT&apos;S<br/>A WRAP.</h1><p>{name}</p></div>
    <button className="ws-story-start" onClick={start}>Replay recap</button>
    <button className="ws-story-share" onClick={()=>void share()}>{copied?'Link copied':'Share recap'}</button>
    {music&&<button className="ws-story-credits-link" onClick={()=>setCredits(true)}>Credits</button>}
