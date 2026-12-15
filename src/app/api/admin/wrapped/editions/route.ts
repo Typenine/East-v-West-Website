@@ -14,7 +14,7 @@ async function frozenLogos(e:Edition):Promise<Record<string,string>>{
  const logos=new Set<string>();
  const add=(b?:Brand)=>{if(b)logos.add(b.logo);};add(e.snapshot.league);
  for(const t of e.snapshot.teams)add(t.brand);
- for(const s of e.scenes){add(s.brand);add(s.opponent);s.rows?.forEach(r=>add(r.brand));}
+ for(const s of e.scenes){add(s.brand);add(s.opponent);s.rows?.forEach(r=>add(r.brand));s.race?.forEach(r=>add(r.brand));s.tradeSides?.forEach(r=>add(r.brand));s.tradeCards?.forEach(card=>card.sides.forEach(side=>add(side.brand)));}
  const result:Record<string,string>={};
  await Promise.all([...logos].map(async logo=>{
   const decoded=decodeURIComponent(logo);
