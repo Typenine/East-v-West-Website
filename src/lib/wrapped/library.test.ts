@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {buildTemplate,generateEdition,TEMPLATES} from './library';
+import {buildTemplate,generateEdition,TEMPLATES,upgradeSeasonScenes} from './library';
 import {summarizeTeams,validateEdition,type Snapshot,type Brand,type Match} from './model';
 const brand=(n:number):Brand=>({name:'Team '+n,logo:'/assets/teams/team'+n+'.png',primary:'#123456',secondary:'#654321'});
 const ids=Array.from({length:12},(_,i)=>({id:i+1,brand:brand(i+1)}));
@@ -9,7 +9,7 @@ describe('Expanded Wrapped data and templates',()=>{
  it('builds distinct league and team editions without shared edits',()=>{
    const league=generateEdition(snapshot),team=generateEdition(snapshot,1);
    expect(league[0].brand).toEqual(snapshot.league);expect(team[0].brand).toEqual(brand(1));
-   expect(league.find(x=>x.id==='games')?.value).toBe('12');expect(team.find(x=>x.id==='record')?.value).toBe('2–0');
+   expect(league.find(x=>x.id==='seasonvolume')?.series?.[0].value).toBe(12);expect(league.some(x=>x.id==='games'||x.id==='points')).toBe(false);expect(team.find(x=>x.id==='record')?.value).toBe('2–0');
    team[0].title='Changed';expect(league[0].title).toBe('2026 WRAPPED');
  });
  it('uses real weekly scores and all-play expectations',()=>{
@@ -20,7 +20,7 @@ describe('Expanded Wrapped data and templates',()=>{
  });
  it('never substitutes unavailable data with fabricated values',()=>{
    for(const id of ['player','trades','faab','history','draft','bigtrades','expensivewaivers','luckiest','unluckiest'])expect(buildTemplate(id,snapshot)).toBeNull();
-   expect(TEMPLATES.length).toBe(49);
+   expect(TEMPLATES.length).toBe(51);
  });
  it('validates server editions and rejects duplicate scenes and invalid data',()=>{
    const edition={snapshot,scenes:generateEdition(snapshot)};
@@ -56,4 +56,21 @@ it('preserves exact received assets, ranked order and multi-team deals on a sing
  const data:Snapshot={...snapshot,extra:{tradeValues}};const scene=buildTemplate('bigtrades',data)!;
  expect(scene.tradeCards?.map(c=>c.id)).toEqual(['b','c','d']);expect(scene.tradeCards?.[0].sides.map(s=>s.assets)).toEqual([['B'],['10 FAAB'],['2028 Round 2 pick']]);expect(scene.tradeCards?.[1].sides.map(s=>s.assets)).toEqual([['D'],['C']]);expect(scene.tradeCards?.[2].sides.every(s=>s.assets===null)).toBe(true);
  expect(validateEdition({snapshot:data,scenes:[scene]}).scenes).toHaveLength(1);
+});
+
+it('keeps weekly high counts without duplicate ranks and combines the existing season totals',()=>{
+ const weekly=buildTemplate('weekly',snapshot)!;expect(weekly.rows?.every(r=>r.label==='')).toBe(true);
+ const prior=[buildTemplate('intro',snapshot)!,buildTemplate('games',snapshot)!,buildTemplate('points',snapshot)!,buildTemplate('outro',snapshot)!];
+ const updated=upgradeSeasonScenes(prior,snapshot);
+ expect(updated.map(x=>x.metric)).toEqual(['intro','seasonvolume','outro']);
+ expect(updated[1].series).toEqual([{label:'Games played',value:12},{label:'Points scored',value:snapshot.teams.reduce((n,x)=>n+x.points,0)}]);
+ expect(upgradeSeasonScenes(updated,snapshot)).toEqual(updated);
+});
+it('ranks traded players by full-season scoring and hides duplicate after-trade totals',()=>{
+ const p={id:'123',name:'Top Player',points:300,postTradePoints:120,firstTradeWeek:7,teamIds:[1,2],lastRosterId:2,tradeCount:1};
+ const s:Snapshot={...snapshot,extra:{tradedPlayers:[p,{...p,id:'456',name:'Other Player',points:200,postTradePoints:200}]}};
+ const award=buildTemplate('tradedplayer',s)!;expect(award.value).toBe('300.00');expect(award.series).toEqual([{label:'After trade',value:120}]);
+ expect(buildTemplate('tradedplayer',{...s,extra:{tradedPlayers:[{...p,postTradePoints:300}]}})?.series).toBeUndefined();
+ expect(buildTemplate('tradedplayer',s,3)).toBeNull();
+ expect(upgradeSeasonScenes([buildTemplate('outro',s)!],s,undefined,true).map(x=>x.metric)).toEqual(['tradedplayer','outro']);
 });
