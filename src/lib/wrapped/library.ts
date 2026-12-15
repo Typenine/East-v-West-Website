@@ -24,7 +24,7 @@ export const TEMPLATES:Template[]=[
  {id:'waivers',name:'Waiver wire',category:'Transactions',layout:'number',description:'Completed waiver claims'},
  {id:'faab',name:'FAAB spend',category:'Transactions',layout:'bars',description:'Successful waiver bids, excluding transfers and penalties'},
  {id:'player',name:'MVP',category:'Players',layout:'award',description:'Official league MVP (all rostered points); team edition starter MVP'},
- {id:'tradedplayer',name:'Highest scoring traded player',category:'Players',layout:'award',description:'Full regular-season rostered points of a player moved in a completed trade'},
+ {id:'tradedplayer',name:'Highest scoring traded player',category:'Players',layout:'award',description:'Full-season and post-trade points of the highest-scoring player moved in a completed trade'},
  {id:'playerhigh',name:'Highest scoring player week',category:'Players',layout:'award',description:'Highest starter score in one game'},
  {id:'rookie',name:'Rookie of the year',category:'Draft',layout:'award',description:'Official league ROY (all rostered points); team edition rookie starter contribution'},
  {id:'draft',name:'Draft return',category:'Draft',layout:'award',description:'Most starter points from this season’s draft picks for original drafting team'},
@@ -242,9 +242,9 @@ export function buildTemplate(id:string,s:Snapshot,teamId?:number):Scene|null{
  }
  if(id==='tradedplayer'){
    const candidates=(s.extra?.tradedPlayers??[]).filter(p=>!t||p.teamIds.includes(t.id)).sort((a,b)=>b.points-a.points||a.name.localeCompare(b.name));
-   const p=candidates[0];if(!p||p.points<=0)return null;
+   const p=candidates[0];if(!p||p.points<=0||!Number.isFinite(p.postTradePoints))return null;
    const owner=s.teams.find(x=>x.id===p.lastRosterId);
-   return {...scene,title:'HIGHEST SCORING TRADED PLAYER',brand:owner?.brand??brand,value:points(p.points),playerId:/^\d+$/.test(p.id)?p.id:undefined,caption:p.name+(owner?' · '+owner.brand.name:''),note:'Full regular-season rostered points · '+p.tradeCount+' completed '+(p.tradeCount===1?'trade':'trades'),seconds:8};
+   return {...scene,title:'HIGHEST SCORING TRADED PLAYER',brand:owner?.brand??brand,value:points(p.points),playerId:/^\d+$/.test(p.id)?p.id:undefined,caption:p.name+(owner?' · '+owner.brand.name:''),series:p.points===p.postTradePoints?undefined:[{label:'After trade',value:p.postTradePoints}],note:'First trade: W'+p.firstTradeWeek+' · All rostered points, including bench',seconds:8};
  }
  if(!t&&(id==='player'||id==='rookie')){
    const winners=s.extra?.awards?.[id==='player'?'mvp':'roy'];if(!winners?.length)return null;
