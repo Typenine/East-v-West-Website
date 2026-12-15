@@ -26,7 +26,8 @@ export function createWrappedAudio(){
    // Invoke play directly during the user gesture, before awaiting anything.
    const playback=track.play();
    const effects=unlock().catch(()=>{});
-   await playback;
+   let timeout:number|undefined;
+   try{await Promise.race([playback,new Promise<never>((_,reject)=>{timeout=window.setTimeout(()=>reject(new Error('Soundtrack timed out')),8000);})]);}catch(err){track.pause();throw err;}finally{if(timeout!==undefined)window.clearTimeout(timeout);}
    void effects;
    if(closed)track.pause();
   },
