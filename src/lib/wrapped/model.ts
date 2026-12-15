@@ -53,7 +53,8 @@ export function createScenes(s: Snapshot, teamId?: number): Scene[] {
 
 export type Layout = 'cover'|'number'|'bars'|'duel'|'line'|'columns'|'award'|'podium'|'grid'|'timeline'|'ring'|'split'|'quote'|'record'|'closing';
 export type ExtraData = {
-  schemaVersion?: 2|3;
+  schemaVersion?: 2|3|4;
+  tradedPlayers?: {id:string;name:string;points:number;teamIds:number[];lastRosterId:number|null;tradeCount:number}[];
   benchHighs?:{id:string;name:string;teamId:number;week:number;points:number}[];
   carryJobs?:{id:string;name:string;teamId:number;week:number;points:number;share:number}[];
   priorTeamHigh?:number;
