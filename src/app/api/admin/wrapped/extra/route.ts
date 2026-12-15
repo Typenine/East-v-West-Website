@@ -14,12 +14,12 @@ export async function GET(req:Request){
  if(!id||!Number.isInteger(throughWeek)||throughWeek<1||throughWeek>17)return reply({error:'Invalid snapshot cutoff'},400);
  try{
   const opts={timeoutMs:7000,retries:1};
-  const [league,teams]=await Promise.all([getLeague(id,opts),getTeamsData(id,opts)]);
+  const [league,teams]=await Promise.all([getLeague(id,opts),getTeamsData(id,{...opts,forceFresh:true})]);
   const settings=(league?.settings??{}) as {playoff_week_start?:number;playoff_start_week?:number};
   const cutoff=Number(settings.playoff_week_start??settings.playoff_start_week??15)-1;
   const finalized=season===CURRENT_SEASON?Math.min(cutoff,...teams.map(t=>t.wins+t.losses+(t.ties??0))):cutoff;
   if(teams.length!==12||throughWeek>finalized)return reply({error:'Snapshot includes an unfinalized or incomplete week'},409);
-  const warnings:string[]=[],extra:ExtraData={warnings,schemaVersion:3};
+  const warnings:string[]=[],extra:ExtraData={warnings,schemaVersion:4};
   const weeks=Array.from({length:throughWeek},(_,i)=>i+1),ids=new Set(teams.map(t=>t.rosterId));
   const rawTransactions=()=>Promise.all(weeks.map(async w=>({w,rows:await getLeagueTransactions(id!,w,opts)})));
   const transactionBatches=rawTransactions();
@@ -61,6 +61,46 @@ export async function GET(req:Request){
     }
    }
    return [...result.values()].map(x=>({...x,points:Math.round(x.points*100)/100}));
+  }
+  async function tradedPlayers(){
+   const [batches,metadata,matchups]=await Promise.all([transactionBatches,playerMetadata,allMatchups]);
+   const seen=new Set<string>(),traded=new Map<string,{teamIds:Set<number>;count:number}>();
+   for(const {rows} of batches){
+    if(!Array.isArray(rows))throw new Error('Incomplete trade transactions');
+    for(const tx of rows){
+     if(tx.type!=='trade'||!['complete','completed'].includes(String(tx.status).toLowerCase())||seen.has(tx.transaction_id))continue;
+     seen.add(tx.transaction_id);
+     for(const [pid,to] of Object.entries(tx.adds??{})){
+      if(!ids.has(to))continue;
+      const from=tx.drops?.[pid],entry=traded.get(pid)??{teamIds:new Set<number>(),count:0};
+      entry.teamIds.add(to);if(typeof from==='number'&&ids.has(from))entry.teamIds.add(from);
+      entry.count++;traded.set(pid,entry);
+     }
+    }
+   }
+   const totals=new Map<string,{points:number;lastRosterId:number|null}>();
+   for(const rows of matchups){
+    if(rows.length!==12||new Set(rows.map(r=>r.roster_id)).size!==12||rows.some(r=>!ids.has(r.roster_id)||!r.players_points))throw new Error('Incomplete rostered player scoring');
+    const weekSeen=new Set<string>();
+    for(const row of rows)for(const [pid,score] of Object.entries(row.players_points??{})){
+     if(!traded.has(pid)||!Number.isFinite(score))continue;
+     if(weekSeen.has(pid))throw new Error('Duplicate traded player scoring in one week');
+     weekSeen.add(pid);
+     const prior=totals.get(pid)??{points:0,lastRosterId:null};
+     totals.set(pid,{points:prior.points+score,lastRosterId:row.roster_id});
+    }
+   }
+   const out:NonNullable<ExtraData['tradedPlayers']>=[];
+   for(const [pid,entry] of traded){
+    const player=metadata[pid],total=totals.get(pid);
+    if(!total)continue;
+    if(!player)throw new Error('Missing traded player identity');
+    if(!['QB','RB','WR','TE','K'].includes(String(player.position).toUpperCase()))continue;
+    const name=[player.first_name,player.last_name].filter(Boolean).join(' ').trim();
+    if(!name)throw new Error('Missing traded player name');
+    out.push({id:pid,name,points:Math.round(total.points*100)/100,lastRosterId:total.lastRosterId,teamIds:[...entry.teamIds],tradeCount:entry.count});
+   }
+   return out.sort((a,b)=>b.points-a.points||a.name.localeCompare(b.name));
   }
   async function playerMoments(){
     const [metadata,matchups]=await Promise.all([playerMetadata,allMatchups]);
@@ -155,7 +195,8 @@ export async function GET(req:Request){
     }
     return {valuedAt:new Date().toISOString(),eligible,items};
   }
-  const [tx,pl,hi,aw,lu,wa,tr,pm,wr,ph]=await Promise.allSettled([transactions(),players(),history(),awards(),luck(),waiverClaims(),tradeValues(),playerMoments(),waiverReturns(),statsDataset.then(d=>{const prior=d.games.filter(g=>g.gameType==='regular'&&g.season<season);return prior.length?Math.max(...prior.flatMap(g=>[g.scoreA,g.scoreB])):undefined;})]);
+  const [tx,pl,hi,aw,lu,wa,tr,pm,wr,ph,tp]=await Promise.allSettled([transactions(),players(),history(),awards(),luck(),waiverClaims(),tradeValues(),playerMoments(),waiverReturns(),statsDataset.then(d=>{const prior=d.games.filter(g=>g.gameType==='regular'&&g.season<season);return prior.length?Math.max(...prior.flatMap(g=>[g.scoreA,g.scoreB])):undefined;}),tradedPlayers()]);
+  if(tp.status==='fulfilled')extra.tradedPlayers=tp.value;else warnings.push('Traded-player scoring unavailable; retry additional data.');
   if(pm.status==='fulfilled')Object.assign(extra,pm.value);else warnings.push('Player moment data unavailable.');
   if(wr.status==='fulfilled')extra.waiverReturns=wr.value;else warnings.push('Waiver returns unavailable.');
   if(ph.status==='fulfilled')extra.priorTeamHigh=ph.value;
