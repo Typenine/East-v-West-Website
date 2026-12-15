@@ -4,7 +4,14 @@ import type { Brand, Scene, Snapshot, TradeCard } from '@/lib/wrapped/model';
 import { points } from '@/lib/wrapped/model';
 export type SceneSnapshot=Pick<Snapshot,'season'|'throughWeek'|'regularWeeks'|'league'>;
 export const layoutFor=(s:Scene)=>s.layout??({intro:'cover',stat:'number',ranking:'bars',match:'duel',outro:'closing'} as const)[s.type];
-export function Logo({brand,large=false}:{brand:Brand;large?:boolean}){return <img src={brand.logo} alt={brand.name} draggable={false} className={large?'wrapped-logo large':'wrapped-logo'}/>;}
+export function Logo({brand,large=false}:{brand:Brand;large?:boolean}){
+ const [failed,setFailed]=useState<string[]>([]);
+ const original=brand.logo.startsWith('/api/wrapped/logo?')?new URLSearchParams(brand.logo.split('?')[1]).get('logo'):null;
+ const fallback=original?.startsWith('/assets/teams/East%20v%20West%20Logos/')&&!original.includes('..')?original:null;
+ const source=!failed.includes(brand.logo)?brand.logo:fallback&&!failed.includes(fallback)?fallback:null;
+ const cls=large?'wrapped-logo large':'wrapped-logo';
+ return source?<img key={source} src={source} alt={brand.name} draggable={false} decoding="async" className={cls} onError={()=>setFailed(list=>[...list,source])}/>:<span className={cls+' ws-logo-fallback'} role="img" aria-label={brand.name}>{brand.name.split(/\s+/).map(n=>n[0]).join('').slice(0,4).toUpperCase()}</span>;
+}
 function Counter({value,animate}:{value:string;animate:boolean}){
  const n=Number(value.replace(/,/g,'')),numeric=animate&&Number.isFinite(n)&&!value.includes('–');
  const [shown,setShown]=useState(value);
@@ -47,9 +54,9 @@ function TradeCardList({cards}:{cards:TradeCard[]}){
  </div>;
 }
 export default function SceneView({snapshot,scene}:{snapshot:SceneSnapshot;scene:Scene}){
- const brand=scene.brand??snapshot.league, layout=layoutFor(scene), max=Math.max(1,...(scene.rows??[]).map(r=>r.value));
+ const metric=scene.metric??scene.id,brand=scene.brand??snapshot.league, layout=layoutFor(scene), max=Math.max(1,...(scene.rows??[]).map(r=>r.value));
  const style={'--ws-primary':scene.color??brand.primary,'--ws-secondary':brand.secondary,'--ws-accent':brand.accent??brand.secondary} as React.CSSProperties;
- const category=scene.record?'record':['player','rookie','playerhigh','draftsteal','waiversteal','carryjob','benchregret'].includes(scene.metric??'')?'awards':['tradefeature','bigtrades','trades','tradefrenzy','waivers','expensivewaivers','faab'].includes(scene.metric??'')?'transactions':['rivalry','close','shootout','blowout','heartbreaker','robbery'].includes(scene.metric??'')?'matchups':'classic';
+ const category=scene.record?'record':['player','rookie','playerhigh','tradedplayer','draftsteal','waiversteal','carryjob','benchregret'].includes(scene.metric??'')?'awards':['tradefeature','bigtrades','trades','tradefrenzy','waivers','expensivewaivers','faab'].includes(scene.metric??'')?'transactions':['rivalry','close','shootout','blowout','heartbreaker','robbery'].includes(scene.metric??'')?'matchups':'classic';
  const value=scene.value?<div className="wrapped-number"><Counter value={scene.value} animate={scene.animation==='count'}/></div>:null;
  return <div className={'ws-art ws-theme-'+category+' ws-layout-'+layout+(scene.tradeCards?.length?' ws-top-trades-art':'')+' ws-animation-'+(scene.animation??'pop')+' ws-transition-'+(scene.transition??'slide')} style={style}>
   <div className="ws-pattern" aria-hidden="true"/><div className="ws-topline"><Logo brand={snapshot.league}/><span>EVW / {snapshot.season}</span><span>{snapshot.throughWeek<snapshot.regularWeeks?'SEASON IN PROGRESS':'REGULAR SEASON'}</span></div>
@@ -59,12 +66,12 @@ export default function SceneView({snapshot,scene}:{snapshot:SceneSnapshot;scene
    <h2>{scene.title}</h2>
    {layout==='duel'&&scene.tradeSides&&<div className="ws-trade-sides">{scene.tradeSides.map(side=><div key={side.brand.name}><Logo brand={side.brand} large/><b>{side.brand.name}</b><small>RECEIVED</small>{side.assets.map((asset,i)=><span key={i}>{asset}</span>)}</div>)}</div>}
    {layout==='duel'&&scene.opponent&&!scene.tradeSides&&<div className="wrapped-duel"><div><Logo brand={brand} large/><b>{scene.series?.[0]?points(scene.series[0].value):brand.name}</b></div><strong>VS</strong><div><Logo brand={scene.opponent} large/><b>{scene.series?.[1]?points(scene.series[1].value):scene.opponent.name}</b></div></div>}
-   {layout==='ring'?<div className="ws-ring" style={{background:'conic-gradient(var(--ws-accent) '+Math.max(0,Math.min(100,scene.series?.[0]?.value??100))+'%,#ffffff20 0)'}}><div>{value}</div></div>:['columns','line','timeline','bars','grid','podium'].includes(layout)?null:value}
+   {metric==='tradedplayer'?<div className="ws-traded-player-stats"><div><span>Season total</span>{value}</div>{scene.series?.map(d=><div key={d.label}><span>{d.label}</span><strong><Counter value={points(d.value)} animate={scene.animation==='count'}/></strong></div>)}</div>:layout==='ring'?<div className="ws-ring" style={{background:'conic-gradient(var(--ws-accent) '+Math.max(0,Math.min(100,scene.series?.[0]?.value??100))+'%,#ffffff20 0)'}}><div>{value}</div></div>:['columns','line','timeline','bars','grid','podium'].includes(layout)?null:value}
    {!!scene.tradeCards?.length&&<TradeCardList cards={scene.tradeCards}/>}
-   {!scene.tradeCards?.length&&scene.rows&&['bars','grid','podium'].includes(layout)&&<div className={'wrapped-rankings ws-'+layout+(scene.metric==='weekly'?' ws-weekly-ranks':'')+(scene.rows.some(r=>r.detail)?' ws-story-ranks':'')+((scene.metric??scene.id)==='bigtrades'?' ws-big-trades':'')}>{scene.rows.map((r,i)=><div key={r.brand.name+':'+i} className="wrapped-rank" style={{animationDelay:(scene.metric==='weekly'||layout==='bars'||layout==='podium'?(scene.rows!.length-1-i)*240:i*160)+'ms'}}><Logo brand={r.brand}/><div><div className="wrapped-rank-label"><span>{r.label} {r.heading??r.brand.name}</span><strong>{r.display??(scene.metric==='weekly'?r.value.toLocaleString('en-US',{maximumFractionDigits:2}):points(r.value))}</strong></div>{r.detail&&<div className="ws-rank-detail">{r.detail}</div>}{layout==='bars'&&<div className="wrapped-track"><div style={{width:Math.max(0,r.value/max*100)+'%',background:r.brand.primary}}/></div>}</div></div>)}</div>}
+   {!scene.tradeCards?.length&&scene.rows&&['bars','grid','podium'].includes(layout)&&<div className={'wrapped-rankings ws-'+layout+(metric==='weekly'?' ws-weekly-ranks':'')+(scene.rows.some(r=>r.detail)?' ws-story-ranks':'')+((scene.metric??scene.id)==='bigtrades'?' ws-big-trades':'')}>{scene.rows.map((r,i)=><div key={r.brand.name+':'+i} className="wrapped-rank" style={{animationDelay:(metric==='weekly'||layout==='bars'||layout==='podium'?(scene.rows!.length-1-i)*240:i*160)+'ms'}}><Logo brand={r.brand}/><div><div className="wrapped-rank-label"><span>{metric==='weekly'?'':r.label+' '}{r.heading??r.brand.name}</span><strong>{r.display??(metric==='weekly'?r.value.toLocaleString('en-US',{maximumFractionDigits:2}):points(r.value))}</strong></div>{r.detail&&<div className="ws-rank-detail">{r.detail}</div>}{layout==='bars'&&<div className="wrapped-track"><div style={{width:Math.max(0,r.value/max*100)+'%',background:r.brand.primary}}/></div>}</div></div>)}</div>}
    {layout==='line'&&(scene.race?<StandingsRace race={scene.race}/>:<SeriesChart scene={scene}/>)}
    {(layout==='columns'||layout==='timeline')&&<SeriesChart scene={scene} columns/>}
-   {layout==='split'&&<div className="ws-split">{scene.series?.map((d,i)=><div key={i}><span>{d.label}</span><strong>{points(d.value)}</strong></div>)}</div>}
+   {layout==='split'&&metric!=='tradedplayer'&&<div className={'ws-split'+(metric==='seasonvolume'?' ws-season-volume':'')}>{scene.series?.map((d,i)=><div key={i}><span>{d.label}</span><strong>{metric==='seasonvolume'?<Counter value={d.label==='Games played'?d.value.toLocaleString('en-US',{maximumFractionDigits:0}):points(d.value)} animate={scene.animation==='count'}/>:points(d.value)}</strong></div>)}</div>}
    <p>{scene.caption}</p>{scene.note&&<small>{scene.note}</small>}
   </div><div className="ws-bottomline"><span>{brand.name}</span><span>W{snapshot.throughWeek} / {snapshot.regularWeeks}</span></div>
  </div>;
