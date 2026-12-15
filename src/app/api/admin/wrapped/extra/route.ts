@@ -64,30 +64,35 @@ export async function GET(req:Request){
   }
   async function tradedPlayers(){
    const [batches,metadata,matchups]=await Promise.all([transactionBatches,playerMetadata,allMatchups]);
-   const seen=new Set<string>(),traded=new Map<string,{teamIds:Set<number>;count:number}>();
-   for(const {rows} of batches){
+   const seen=new Set<string>(),traded=new Map<string,{teamIds:Set<number>;count:number;firstWeek:number;firstWeekRecipients:Set<number>}>();
+   for(const {w,rows} of batches){
     if(!Array.isArray(rows))throw new Error('Incomplete trade transactions');
     for(const tx of rows){
      if(tx.type!=='trade'||!['complete','completed'].includes(String(tx.status).toLowerCase())||seen.has(tx.transaction_id))continue;
      seen.add(tx.transaction_id);
      for(const [pid,to] of Object.entries(tx.adds??{})){
       if(!ids.has(to))continue;
-      const from=tx.drops?.[pid],entry=traded.get(pid)??{teamIds:new Set<number>(),count:0};
+      const from=tx.drops?.[pid],entry=traded.get(pid)??{teamIds:new Set<number>(),count:0,firstWeek:w,firstWeekRecipients:new Set<number>()};
+      if(w===entry.firstWeek)entry.firstWeekRecipients.add(to);
       entry.teamIds.add(to);if(typeof from==='number'&&ids.has(from))entry.teamIds.add(from);
       entry.count++;traded.set(pid,entry);
      }
     }
    }
-   const totals=new Map<string,{points:number;lastRosterId:number|null}>();
-   for(const rows of matchups){
+   const totals=new Map<string,{points:number;postTradePoints:number;lastRosterId:number|null}>();
+   for(const [i,rows] of matchups.entries()){
     if(rows.length!==12||new Set(rows.map(r=>r.roster_id)).size!==12||rows.some(r=>!ids.has(r.roster_id)||!r.players_points))throw new Error('Incomplete rostered player scoring');
     const weekSeen=new Set<string>();
     for(const row of rows)for(const [pid,score] of Object.entries(row.players_points??{})){
-     if(!traded.has(pid)||!Number.isFinite(score))continue;
+     const trade=traded.get(pid);if(!trade)continue;
+     if(!Number.isFinite(score))throw new Error('Invalid traded player scoring');
      if(weekSeen.has(pid))throw new Error('Duplicate traded player scoring in one week');
      weekSeen.add(pid);
-     const prior=totals.get(pid)??{points:0,lastRosterId:null};
-     totals.set(pid,{points:prior.points+score,lastRosterId:row.roster_id});
+     const prior=totals.get(pid)??{points:0,postTradePoints:0,lastRosterId:null};
+     const week=i+1;
+     // For the trade week, count points only if the receiving roster actually recorded them.
+     const after=week>trade.firstWeek||(week===trade.firstWeek&&trade.firstWeekRecipients.has(row.roster_id));
+     totals.set(pid,{points:prior.points+score,postTradePoints:prior.postTradePoints+(after?score:0),lastRosterId:row.roster_id});
     }
    }
    const out:NonNullable<ExtraData['tradedPlayers']>=[];
@@ -98,7 +103,7 @@ export async function GET(req:Request){
     if(!['QB','RB','WR','TE','K'].includes(String(player.position).toUpperCase()))continue;
     const name=[player.first_name,player.last_name].filter(Boolean).join(' ').trim();
     if(!name)throw new Error('Missing traded player name');
-    out.push({id:pid,name,points:Math.round(total.points*100)/100,lastRosterId:total.lastRosterId,teamIds:[...entry.teamIds],tradeCount:entry.count});
+    out.push({id:pid,name,points:Math.round(total.points*100)/100,postTradePoints:Math.round(total.postTradePoints*100)/100,firstTradeWeek:entry.firstWeek,lastRosterId:total.lastRosterId,teamIds:[...entry.teamIds],tradeCount:entry.count});
    }
    return out.sort((a,b)=>b.points-a.points||a.name.localeCompare(b.name));
   }
