@@ -43,6 +43,20 @@ export default function PublicPresentation({snapshot,scenes,name,music,sound}:{s
   html.style.overflow='hidden';body.style.overflow='hidden';body.style.overscrollBehavior='none';
   return()=>{html.style.overflow=oldHtml;body.style.overflow=oldBody;body.style.overscrollBehavior=oldOverscroll;stopAudio();audio.current?.close();audio.current=null;if(hold.current!==null)window.clearTimeout(hold.current);};
  },[stopAudio]);
+ // Warm each unique logo once so the story does not need to wait for a new image at every transition.
+ useEffect(()=>{
+  const urls=new Set<string>([snapshot.league.logo]);
+  for(const slide of scenes){
+   if(slide.brand)urls.add(slide.brand.logo);
+   if(slide.opponent)urls.add(slide.opponent.logo);
+   slide.rows?.forEach(r=>urls.add(r.brand.logo));
+   slide.race?.forEach(r=>urls.add(r.brand.logo));
+   slide.tradeSides?.forEach(r=>urls.add(r.brand.logo));
+   slide.tradeCards?.forEach(card=>card.sides.forEach(side=>urls.add(side.brand.logo)));
+  }
+  const images=[...urls].map(url=>{const img=new Image();img.decoding='async';img.src=url;return img;});
+  return()=>{images.length=0;};
+ },[scenes,snapshot.league.logo]);
  // One clock per scene. A long press, pause, or backgrounded browser freezes the story.
  useEffect(()=>{
   if(!active||!current)return;
