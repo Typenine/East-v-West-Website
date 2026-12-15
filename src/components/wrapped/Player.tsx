@@ -2,7 +2,7 @@
 import { useEffect,useRef,useState } from 'react';
 import type { Scene } from '@/lib/wrapped/model';
 import SceneView,{type SceneSnapshot} from './SceneView';
-import { createWrappedAudio } from './audio';
+import { createWrappedAudio, WRAPPED_TRACK } from './audio';
 import { toPng } from 'html-to-image';
 export default function Player({snapshot,scenes,onClose,music=true,sound=true,initialIndex=0}:{snapshot:SceneSnapshot;scenes:Scene[];onClose:()=>void;music?:boolean;sound?:boolean;initialIndex?:number}){
  const [index,setIndex]=useState(initialIndex),[playing,setPlaying]=useState(false),[elapsed,setElapsed]=useState(0),[audio,setAudio]=useState(false),[muted,setMuted]=useState(false),[audioBusy,setAudioBusy]=useState(false),[volume,setVolume]=useState(65),[notice,setNotice]=useState('');
@@ -23,13 +23,13 @@ export default function Player({snapshot,scenes,onClose,music=true,sound=true,in
    if(music&&playMusic)await audioRef.current.start();else await audioRef.current.unlock();
    if(sound)audioRef.current.cue(scene?.record||scene?.layout==='award'?'award':'normal');
    setAudio(true);setNotice('');return true;
-  }catch{setAudio(false);setNotice('Audio could not start. Click Enable audio to retry and check your device volume.');return false;}finally{setAudioBusy(false);}
+  }catch{setAudio(false);setNotice('Background audio could not load or start. Click Enable audio to retry and check your connection and device volume.');return false;}finally{setAudioBusy(false);}
  };
  const toggleAudio=async()=>{if(audio){audioRef.current?.stop();setMuted(true);setAudio(false);return;}setMuted(false);await enableAudio(true);};
  const togglePlayback=async()=>{
   if(playing){setPlaying(false);audioRef.current?.stop();return;}
   if(!scene)return;
-  if(elapsed>=scene.seconds*1000)go(0);
+  if(elapsed>=scene.seconds*1000){go(0);audioRef.current?.rewind();}
   // The Play button itself is a user gesture, so the browser can unlock audio.
   if(audioAvailable&&!muted&&(!audio||music))await enableAudio(true);
   setPlaying(true);
@@ -39,7 +39,7 @@ export default function Player({snapshot,scenes,onClose,music=true,sound=true,in
  return <div className="wrapped-overlay" role="dialog" aria-label="Wrapped presentation" aria-modal="true"><div className="wrapped-stage">
  <div className="wrapped-top"><div className="wrapped-progress">{scenes.map((s,i)=><button key={s.id} aria-label={'Go to scene '+(i+1)} onClick={()=>go(i)}><span style={{width:(i<index?100:i===index?(playing?Math.min(100,elapsed/(scene.seconds*10)):100):0)+'%'}}/></button>)}</div><div className="wrapped-toolbar"><span>{snapshot.throughWeek<snapshot.regularWeeks?'PREVIEW · WEEK '+snapshot.throughWeek:'REGULAR SEASON'} · {index+1}/{scenes.length}</span><button disabled={audioBusy} onClick={()=>void togglePlayback()}>{playing?'Pause':audioAvailable&&!audio&&!muted?'Play with sound':'Play'}</button>{audioAvailable&&<button disabled={audioBusy} aria-pressed={audio} onClick={()=>void toggleAudio()}>{audio?'Mute':'Enable audio'}</button>}<button ref={exitRef} onClick={onClose}>Exit</button></div></div>
  <div ref={art} className="ws-player-art" onClick={e=>{if(window.getSelection()?.toString())return;const rect=e.currentTarget.getBoundingClientRect();go(e.clientX<rect.left+rect.width/3?index-1:index===scenes.length-1?0:index+1);}}><SceneView key={index+':'+scene.id} scene={scene} snapshot={snapshot}/></div>
- {audioAvailable&&<div className="ws-audio-controls"><span>{audio?'Audio enabled':'Audio off'}</span><label>Volume <input type="range" min={0} max={100} value={volume} aria-label="Audio volume" onChange={e=>{const v=Number(e.target.value);setVolume(v);audioRef.current?.setVolume(v/100);}}/></label></div>}
+ {audioAvailable&&<div className="ws-audio-controls"><span>{audio?'Audio enabled':'Audio off'}{music&&<> · <a href={WRAPPED_TRACK.source} target="_blank" rel="noreferrer">{WRAPPED_TRACK.title} · {WRAPPED_TRACK.artist}</a> (<a href={WRAPPED_TRACK.license} target="_blank" rel="noreferrer">CC BY 4.0</a>)</>}</span><label>Volume <input type="range" min={0} max={100} value={volume} aria-label="Audio volume" onChange={e=>{const v=Number(e.target.value);setVolume(v);audioRef.current?.setVolume(v/100);}}/></label></div>}
  {notice&&<div className="ws-player-notice" role="status">{notice}</div>}
- <div className="wrapped-controls"><button disabled={index===0} onClick={()=>go(index-1)}>‹ Back</button><button onClick={download}>Save image</button><button onClick={()=>go(index===scenes.length-1?0:index+1)}>{index===scenes.length-1?'Replay':'Next ›'}</button></div></div></div>;
+ <div className="wrapped-controls"><button disabled={index===0} onClick={()=>go(index-1)}>‹ Back</button><button onClick={download}>Save image</button><button onClick={()=>{if(index===scenes.length-1)audioRef.current?.rewind();go(index===scenes.length-1?0:index+1);}}>{index===scenes.length-1?'Replay':'Next ›'}</button></div></div></div>;
 }
