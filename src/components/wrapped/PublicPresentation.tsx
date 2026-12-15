@@ -13,8 +13,8 @@ export default function PublicPresentation({snapshot,scenes,name,music,sound}:{s
  const current=scenes[index],duration=Math.max(3000,(current?.seconds??5)*1000);
  const audioAvailable=music||sound;
  const active=started&&!finished&&!paused&&!holding&&!credits;
- const startAudio=useCallback(()=>{
-  if(!audioAvailable||muted)return;
+ const startAudio=useCallback((force=false)=>{
+  if(!audioAvailable||(muted&&!force))return;
   const token=++audioRequest.current;
   try{
    audio.current??=createWrappedAudio();
@@ -46,11 +46,11 @@ export default function PublicPresentation({snapshot,scenes,name,music,sound}:{s
  // One clock per scene. A long press, pause, or backgrounded browser freezes the story.
  useEffect(()=>{
   if(!active||!current)return;
-  let last=performance.now(),frame=0,done=false;
+  let last=performance.now(),frame=0,done=false,lastPaint=0;
   const tick=(now:number)=>{
    if(done)return;
    if(document.visibilityState==='visible')clock.current+=Math.max(0,now-last);
-   last=now;setElapsed(Math.min(duration,clock.current));
+   last=now;if(now-lastPaint>=50||clock.current>=duration){lastPaint=now;setElapsed(Math.min(duration,clock.current));}
    if(clock.current>=duration){move(index+1);return;}
    frame=requestAnimationFrame(tick);
   };
@@ -64,22 +64,25 @@ export default function PublicPresentation({snapshot,scenes,name,music,sound}:{s
   const root=canvas.current;if(!root)return;
   const art=root.querySelector<HTMLElement>('.ws-art'),main=art?.querySelector<HTMLElement>('.ws-main');
   if(!art||!main)return;
-  let frame=0;
+  let frame=0,disposed=false;
   const fit=()=>{
+   if(disposed)return;
    art.style.removeProperty('--ws-fit');
    const available=main.clientHeight;
    if(!available)return;
    for(let scale=1;scale>=.52;scale-=.04){
     art.style.setProperty('--ws-fit',String(scale));
-    const overflow=main.scrollHeight>main.clientHeight+1||main.scrollWidth>main.clientWidth+1||Array.from(main.querySelectorAll<HTMLElement>('.ws-trade-card-side,.ws-trade-card,.wrapped-rank,.ws-race-legend')).some(el=>el.scrollHeight>el.clientHeight+2||el.scrollWidth>el.clientWidth+2);
+    const bounds=main.getBoundingClientRect();
+    const outside=Array.from(main.children).some(el=>{const r=el.getBoundingClientRect();return r.top<bounds.top-2||r.bottom>bounds.bottom+2;});
+    const overflow=outside||main.scrollHeight>main.clientHeight+1||main.scrollWidth>main.clientWidth+1||Array.from(main.querySelectorAll<HTMLElement>('.ws-trade-card-side,.ws-trade-card,.wrapped-rank,.ws-race-legend')).some(el=>el.scrollHeight>el.clientHeight+2||el.scrollWidth>el.clientWidth+2);
     if(!overflow)break;
    }
   };
-  const schedule=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(fit);};
+  const schedule=()=>{if(disposed)return;cancelAnimationFrame(frame);frame=requestAnimationFrame(fit);};
   const observer=new ResizeObserver(schedule);observer.observe(root);schedule();
   void document.fonts?.ready.then(schedule);
   root.addEventListener('load',schedule,true);
-  return()=>{cancelAnimationFrame(frame);observer.disconnect();root.removeEventListener('load',schedule,true);};
+  return()=>{disposed=true;cancelAnimationFrame(frame);observer.disconnect();root.removeEventListener('load',schedule,true);};
  },[started,index,finished]);
  function togglePause(){
   if(paused){setPaused(false);startAudio();}else{setPaused(true);stopAudio();}
@@ -95,8 +98,8 @@ export default function PublicPresentation({snapshot,scenes,name,music,sound}:{s
   window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);
  });
  async function share(){try{if(navigator.share){await navigator.share({title:snapshot.season+' EvW Wrapped',url:location.href});}else{await navigator.clipboard.writeText(location.href);setCopied(true);}}catch{/* Share canceled or clipboard unavailable. */}}
- return <main className="ws-public-story" aria-label={snapshot.season+' Wrapped'}><div ref={story} className="ws-public-stage">
-  <div ref={canvas} className="ws-public-canvas">{current&&<SceneView key={index+':'+current.id} scene={current} snapshot={snapshot}/>}</div>
+ return <div className="ws-public-story" role="region" aria-label={snapshot.season+' Wrapped'}><div ref={story} className="ws-public-stage">
+  <div ref={canvas} className="ws-public-canvas">{current&&<SceneView key={String(started)+':'+index+':'+current.id} scene={current} snapshot={snapshot}/>}</div>
   {!started?<div className="ws-story-gate">
    <Logo brand={scenes[0]?.brand??snapshot.league} large/>
    <div className="ws-story-intro"><span>EAST V. WEST</span><h1>{snapshot.season}<br/>WRAPPED</h1><p>{name}</p></div>
@@ -120,12 +123,12 @@ export default function PublicPresentation({snapshot,scenes,name,music,sound}:{s
     if(Math.abs(dy)>45)return;
     if(audioBlocked&&!muted)startAudio();
     const rect=event.currentTarget.getBoundingClientRect(),x=(event.clientX-rect.left)/rect.width;
-    if(x<.34)move(index-1);else if(x>.66)move(index+1);else togglePause();
+    if(x<.34)move(index-1);else move(index+1);
    }} onPointerCancel={releaseHold} onContextMenu={event=>event.preventDefault()} aria-hidden="true"/>
    <div className="ws-story-progress" aria-label={'Slide '+(index+1)+' of '+scenes.length}>{scenes.map((scene,i)=><button key={scene.id} type="button" aria-label={'Go to slide '+(i+1)} onClick={()=>move(i)}><span style={{width:(i<index?100:i===index?Math.min(100,elapsed/duration*100):0)+'%'}}/></button>)}</div>
-   <div className="ws-story-accessible"><button onClick={()=>move(index-1)}>Previous slide</button><button onClick={togglePause}>{paused?'Resume':'Pause'}</button><button onClick={()=>move(index+1)}>Next slide</button><button onClick={()=>{if(muted){setMuted(false);setAudioBlocked(true);}else{setMuted(true);stopAudio();}}}>{muted?'Unmute':'Mute'}</button>{music&&<button onClick={()=>{setCredits(true);stopAudio();}}>Credits</button>}</div>
+   <div className="ws-story-accessible"><button onClick={()=>move(index-1)}>Previous slide</button><button onClick={togglePause}>{paused?'Resume':'Pause'}</button><button onClick={()=>move(index+1)}>Next slide</button><button onClick={()=>{if(muted){setMuted(false);if(!paused&&!holding)startAudio(true);}else{setMuted(true);stopAudio();}}}>{muted?'Unmute':'Mute'}</button>{music&&<button onClick={()=>{setCredits(true);stopAudio();}}>Credits</button>}</div>
    {paused&&<button className="ws-story-paused" aria-label="Resume story" onClick={togglePause}>▸</button>}
   </>}
   {credits&&<div className="ws-story-credit-panel" role="dialog" aria-modal="true" aria-label="Music credits"><h2>Credits</h2><p>Music: <a href={WRAPPED_TRACK.source} target="_blank" rel="noreferrer">{WRAPPED_TRACK.title} by {WRAPPED_TRACK.artist}</a></p><p><a href={WRAPPED_TRACK.license} target="_blank" rel="noreferrer">Creative Commons Attribution 4.0</a></p><button onClick={()=>{setCredits(false);if(started&&!finished&&!paused)startAudio();}}>Close</button></div>}
- </div></main>;
+ </div></div>;
 }
