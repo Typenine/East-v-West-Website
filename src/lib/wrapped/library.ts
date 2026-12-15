@@ -28,7 +28,7 @@ export const TEMPLATES:Template[]=[
  {id:'draft',name:'Draft return',category:'Draft',layout:'award',description:'Most starter points from this season’s draft picks for original drafting team'},
  {id:'history',name:'Across the years',category:'History',layout:'columns',description:'Completed prior regular-season totals'},
  {id:'quote',name:'Editorial interlude',category:'Story',layout:'quote',description:'Custom text, no fabricated statistic'},
- {id:'bigtrades',name:'Biggest trades',category:'Transactions',layout:'grid',description:'Top five trades by current Trade Analyzer asset value'},
+ {id:'bigtrades',name:'Biggest trades',category:'Transactions',layout:'grid',description:'Top three trades by current Trade Analyzer asset value'},
  {id:'expensivewaivers',name:'Most expensive waiver pickups',category:'Transactions',layout:'grid',description:'Top five distinct players by largest successful FAAB bid'},
  {id:'luckiest',name:'Luckiest team',category:'Analytics',layout:'split',description:'Most wins above the combined historical and all-play expectation'},
  {id:'unluckiest',name:'Unluckiest team',category:'Analytics',layout:'split',description:'Most wins below the combined historical and all-play expectation'},
@@ -220,7 +220,7 @@ export function buildTemplate(id:string,s:Snapshot,teamId?:number):Scene|null{
    const data=s.extra?.tradeValues;if(!data)return null;
    const items=data.items.filter(x=>!t||x.teams.includes(t.id)).sort((a,b)=>b.value-a.value||a.week-b.week);
    if(!items.length)return null;
-   return {...scene,type:'ranking',title:'BIGGEST TRADES',rows:items.slice(0,5).map((x,i)=>({brand:team(x.teams[0]).brand,label:'#'+(i+1),value:x.value,heading:x.teams.map(id=>team(id).brand.name).join(' / ').slice(0,175),detail:'W'+x.week+' · '+x.assets.slice(0,145),display:Math.round(x.value).toLocaleString('en-US')})),caption:'Current analyzer values · Both sides combined · Mid-tier pick estimates',note:data.items.length+' of '+data.eligible+' trades valued league-wide',seconds:12};
+   return {...scene,type:'ranking',title:'BIGGEST TRADES',rows:items.slice(0,3).map((x,i)=>({brand:team(x.teams[0]).brand,label:'#'+(i+1),value:x.value,heading:x.teams.map(id=>team(id).brand.name).join(' / ').slice(0,175),detail:'W'+x.week+' · '+x.assets.slice(0,145),display:Math.round(x.value).toLocaleString('en-US')})),caption:'Current analyzer values · Both sides combined · Mid-tier pick estimates',note:data.items.length+' of '+data.eligible+' trades valued league-wide',seconds:12};
  }
  if(id==='expensivewaivers'){
    if(!s.extra?.waiverClaims)return null;
