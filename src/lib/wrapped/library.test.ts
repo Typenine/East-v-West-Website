@@ -43,3 +43,10 @@ describe('Story-driven templates',()=>{
    expect(race.race?.every(r=>r.values.length===2&&r.values.every(n=>n>=1&&n<=12))).toBe(true);
  });
 });
+
+it('limits biggest trades to the three highest valuations without changing waiver rankings',()=>{
+ const data={...snapshot,extra:{tradeValues:{valuedAt:'2026-12-15',eligible:5,items:[100,500,300,400,200].map((value,i)=>({id:String(i),week:1,teams:[1,2],value,assets:'Player '+i}))},waiverClaims:[1,2,3,4,5].map(i=>({id:String(i),playerId:String(i),name:'Player '+i,teamId:1,week:1,faab:i}))}};
+ expect(buildTemplate('bigtrades',data)?.rows?.map(r=>r.value)).toEqual([500,400,300]);
+ expect(buildTemplate('bigtrades',data,1)?.rows?.length).toBe(3);
+ expect(buildTemplate('expensivewaivers',data)?.rows?.length).toBe(5);
+});
