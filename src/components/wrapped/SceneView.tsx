@@ -35,10 +35,10 @@ function StandingsRace({race}:{race:NonNullable<Scene['race']>}){
 function TradeCardList({cards}:{cards:TradeCard[]}){
  const size=(card:TradeCard)=>Math.max(1,...card.sides.map(side=>Math.max(side.assets?.length??1,(side.assets??[]).join(' · ').length/24)));
  const largest=Math.max(...cards.map(size));
- return <div className="ws-trade-card-list" style={{gridTemplateRows:cards.map(card=>Math.max(1,size(card)/3)+'fr').join(' '), '--trade-font':Math.max(2.15,Math.min(3.35,10/Math.max(3,largest)))+' * var(--ws-u)'} as React.CSSProperties}>
+ return <div className="ws-trade-card-list" style={{gridTemplateRows:cards.map(card=>'minmax(0,'+Math.max(1,size(card)/3)+'fr)').join(' '), '--trade-font':Math.max(2.15,Math.min(3.35,10/Math.max(3,largest)))+' * var(--ws-u)'} as React.CSSProperties}>
  {cards.map((card,i)=><article className={'ws-trade-card'+(card.sides.length===2?' ws-trade-card-two':' ws-trade-card-multi')} key={card.id} style={{animationDelay:(cards.length-1-i)*220+'ms'}}>
  <div className="ws-trade-card-rank"><strong>#{card.rank}</strong><span>W{card.week}</span><b>{Math.round(card.value).toLocaleString('en-US')}</b><small>VALUE</small></div>
- {card.sides.map((side,j)=><div key={side.brand.logo} className="ws-trade-card-side" style={{'--side-color':side.brand.primary,'--side-accent':side.brand.accent??side.brand.secondary,'--side-order':j} as React.CSSProperties}>
+ {card.sides.map(side=><div key={side.brand.logo} className="ws-trade-card-side" style={{'--side-color':side.brand.primary,'--side-accent':side.brand.accent??side.brand.secondary} as React.CSSProperties}>
  <header><Logo brand={side.brand}/><strong>{side.brand.name}</strong></header>
  <small>RECEIVED</small>
  {side.assets===null?<div className="ws-trade-card-assets">Asset allocation unavailable</div>:side.assets.length?<ul className="ws-trade-card-assets">{side.assets.map((asset,k)=><li key={k}>{asset}</li>)}</ul>:<div className="ws-trade-card-assets">No assets recorded</div>}
