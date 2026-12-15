@@ -50,3 +50,10 @@ it('limits biggest trades to the three highest valuations without changing waive
  expect(buildTemplate('bigtrades',data,1)?.rows?.length).toBe(3);
  expect(buildTemplate('expensivewaivers',data)?.rows?.length).toBe(5);
 });
+
+it('preserves exact received assets, ranked order and multi-team deals on a single top-trades slide',()=>{
+ const tradeValues={valuedAt:'2026-12-15',eligible:4,items:[{id:'a',week:1,teams:[1,2],value:100,assets:'A',sides:[{teamId:1,assets:['A']},{teamId:2,assets:['2027 Round 1 pick']}]},{id:'b',week:2,teams:[3,4,5],value:400,assets:'B',sides:[{teamId:3,assets:['B']},{teamId:4,assets:['10 FAAB']},{teamId:5,assets:['2028 Round 2 pick']}]},{id:'c',week:1,teams:[1,3],value:300,assets:'C',sides:[{teamId:3,assets:['C']},{teamId:1,assets:['D']}]},{id:'d',week:2,teams:[2,4],value:200,assets:'E'}]};
+ const data:Snapshot={...snapshot,extra:{tradeValues}};const scene=buildTemplate('bigtrades',data)!;
+ expect(scene.tradeCards?.map(c=>c.id)).toEqual(['b','c','d']);expect(scene.tradeCards?.[0].sides.map(s=>s.assets)).toEqual([['B'],['10 FAAB'],['2028 Round 2 pick']]);expect(scene.tradeCards?.[1].sides.map(s=>s.assets)).toEqual([['D'],['C']]);expect(scene.tradeCards?.[2].sides.every(s=>s.assets===null)).toBe(true);
+ expect(validateEdition({snapshot:data,scenes:[scene]}).scenes).toHaveLength(1);
+});
