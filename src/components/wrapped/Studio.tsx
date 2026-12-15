@@ -22,7 +22,7 @@ const msg=(e:unknown)=>e instanceof Error?e.message:'Unexpected error';
 const workspace=(saved:ServerSaved):Workspace=>({edition:saved.edition,revision:saved.revision,history:saved.history,publishedAt:saved.publishedAt,dirty:false});
 const fresh=(snapshot:Snapshot,teamId?:number):Workspace=>({edition:{snapshot,teamId,scenes:generateEdition(snapshot,teamId),music:true,sound:true},revision:0,history:[],publishedAt:null,dirty:true});
 function downloadJson(e:Edition){const url=URL.createObjectURL(new Blob([JSON.stringify(e,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='evw-wrapped-'+e.snapshot.season+'-'+editionKey(e.teamId)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-function layoutChoices(s:Scene):Layout[]{const layouts:Layout[]=['seasonvolume','weekly','journey','rivalry','bigtrades','expensivewaivers','standingsrace','playoffpush'].includes(s.metric??s.id)?[layoutFor(s)]:s.rows?['bars','grid','podium']:s.opponent?['duel']:s.series&&s.value?['split','ring','number','award']:s.series?['line','columns','timeline']:s.value?['number','award','record']:['cover','closing','quote'];return [...new Set([layoutFor(s),...layouts])];}
+function layoutChoices(s:Scene):Layout[]{const layouts:Layout[]=['seasonvolume','tradedplayer','weekly','journey','rivalry','bigtrades','expensivewaivers','standingsrace','playoffpush'].includes(s.metric??s.id)?[layoutFor(s)]:s.rows?['bars','grid','podium']:s.opponent?['duel']:s.series&&s.value?['split','ring','number','award']:s.series?['line','columns','timeline']:s.value?['number','award','record']:['cover','closing','quote'];return [...new Set([layoutFor(s),...layouts])];}
 function rebuildSavedScene(x:Scene,s:Snapshot,teamId?:number,previousSnapshot?:Snapshot):Scene{
  const metric=x.metric??x.id,base=buildTemplate(metric,s,teamId);
  if(!base){
@@ -66,7 +66,7 @@ export default function Studio({seasons}:{seasons:string[]}){
      else{const existing=stateRef.current?.edition.snapshot;const snapshot=existing?.season===y?existing:await jsonFetch('/api/admin/wrapped?season='+encodeURIComponent(y)) as Snapshot;w=fresh(snapshot,key==='league'?undefined:Number(key));}
      const original=w.edition;
      let snapshot=original.snapshot,extraFailed=false;
-     if(snapshot.extra?.schemaVersion!==4||!snapshot.extra?.tradedPlayers||!snapshot.extra?.players||!snapshot.extra?.transactions||!snapshot.extra?.historical||!snapshot.extra?.awards||!snapshot.extra?.luck||!snapshot.extra?.tradeValues||snapshot.extra.tradeValues.items.some(x=>!x.sides?.length)||!snapshot.extra?.waiverClaims){
+     if(snapshot.extra?.schemaVersion!==4||!snapshot.extra?.tradedPlayers||snapshot.extra.tradedPlayers.some(p=>!Number.isFinite(p.postTradePoints))||!snapshot.extra?.players||!snapshot.extra?.transactions||!snapshot.extra?.historical||!snapshot.extra?.awards||!snapshot.extra?.luck||!snapshot.extra?.tradeValues||snapshot.extra.tradeValues.items.some(x=>!x.sides?.length)||!snapshot.extra?.waiverClaims){
        setStatus('Loading player, transaction and historical statistics…');
        try{snapshot={...snapshot,extra:{...snapshot.extra,...await jsonFetch('/api/admin/wrapped/extra?season='+snapshot.season+'&throughWeek='+snapshot.throughWeek)}};}catch{extraFailed=true;}
      }
