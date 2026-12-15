@@ -1,6 +1,6 @@
 'use client';
 import { useEffect,useState } from 'react';
-import type { Brand, Scene, Snapshot } from '@/lib/wrapped/model';
+import type { Brand, Scene, Snapshot, TradeCard } from '@/lib/wrapped/model';
 import { points } from '@/lib/wrapped/model';
 export type SceneSnapshot=Pick<Snapshot,'season'|'throughWeek'|'regularWeeks'|'league'>;
 export const layoutFor=(s:Scene)=>s.layout??({intro:'cover',stat:'number',ranking:'bars',match:'duel',outro:'closing'} as const)[s.type];
@@ -32,12 +32,26 @@ function StandingsRace({race}:{race:NonNullable<Scene['race']>}){
  <text x="35" y="219" fill="#fff" fontSize="9">W1</text><text x="275" y="219" fill="#fff" textAnchor="end" fontSize="9">W{length}</text>
  </svg><div className="ws-race-legend">{race.map(r=><div key={r.brand.name}><Logo brand={r.brand}/><span>{r.brand.name}</span><b>#{r.values[r.values.length-1]}</b></div>)}</div></div>;
 }
+function TradeCardList({cards}:{cards:TradeCard[]}){
+ const size=(card:TradeCard)=>Math.max(1,...card.sides.map(side=>Math.max(side.assets?.length??1,(side.assets??[]).join(' · ').length/24)));
+ const largest=Math.max(...cards.map(size));
+ return <div className="ws-trade-card-list" style={{gridTemplateRows:cards.map(card=>Math.max(1,size(card)/3)+'fr').join(' '), '--trade-font':Math.max(2.15,Math.min(3.35,10/Math.max(3,largest)))+' * var(--ws-u)'} as React.CSSProperties}>
+ {cards.map((card,i)=><article className={'ws-trade-card'+(card.sides.length===2?' ws-trade-card-two':' ws-trade-card-multi')} key={card.id} style={{animationDelay:(cards.length-1-i)*220+'ms'}}>
+ <div className="ws-trade-card-rank"><strong>#{card.rank}</strong><span>W{card.week}</span><b>{Math.round(card.value).toLocaleString('en-US')}</b><small>VALUE</small></div>
+ {card.sides.map((side,j)=><div key={side.brand.logo} className="ws-trade-card-side" style={{'--side-color':side.brand.primary,'--side-accent':side.brand.accent??side.brand.secondary,'--side-order':j} as React.CSSProperties}>
+ <header><Logo brand={side.brand}/><strong>{side.brand.name}</strong></header>
+ <small>RECEIVED</small>
+ {side.assets===null?<div className="ws-trade-card-assets">Asset allocation unavailable</div>:side.assets.length?<ul className="ws-trade-card-assets">{side.assets.map((asset,k)=><li key={k}>{asset}</li>)}</ul>:<div className="ws-trade-card-assets">No assets recorded</div>}
+ </div>)}
+ </article>)}
+ </div>;
+}
 export default function SceneView({snapshot,scene}:{snapshot:SceneSnapshot;scene:Scene}){
  const brand=scene.brand??snapshot.league, layout=layoutFor(scene), max=Math.max(1,...(scene.rows??[]).map(r=>r.value));
  const style={'--ws-primary':scene.color??brand.primary,'--ws-secondary':brand.secondary,'--ws-accent':brand.accent??brand.secondary} as React.CSSProperties;
  const category=scene.record?'record':['player','rookie','playerhigh','draftsteal','waiversteal','carryjob','benchregret'].includes(scene.metric??'')?'awards':['tradefeature','bigtrades','trades','tradefrenzy','waivers','expensivewaivers','faab'].includes(scene.metric??'')?'transactions':['rivalry','close','shootout','blowout','heartbreaker','robbery'].includes(scene.metric??'')?'matchups':'classic';
  const value=scene.value?<div className="wrapped-number"><Counter value={scene.value} animate={scene.animation==='count'}/></div>:null;
- return <div className={'ws-art ws-theme-'+category+' ws-layout-'+layout+' ws-animation-'+(scene.animation??'pop')+' ws-transition-'+(scene.transition??'slide')} style={style}>
+ return <div className={'ws-art ws-theme-'+category+' ws-layout-'+layout+(scene.tradeCards?.length?' ws-top-trades-art':'')+' ws-animation-'+(scene.animation??'pop')+' ws-transition-'+(scene.transition??'slide')} style={style}>
   <div className="ws-pattern" aria-hidden="true"/><div className="ws-topline"><Logo brand={snapshot.league}/><span>EVW / {snapshot.season}</span><span>{snapshot.throughWeek<snapshot.regularWeeks?'SEASON IN PROGRESS':'REGULAR SEASON'}</span></div>
   <div className="ws-main">
    {(layout==='cover'||layout==='closing'||layout==='award'||layout==='record')&&<div className="ws-emblem">{scene.playerId?<PlayerPortrait key={scene.playerId} id={scene.playerId} brand={brand}/>:<Logo brand={brand} large/>}</div>}
@@ -46,7 +60,8 @@ export default function SceneView({snapshot,scene}:{snapshot:SceneSnapshot;scene
    {layout==='duel'&&scene.tradeSides&&<div className="ws-trade-sides">{scene.tradeSides.map(side=><div key={side.brand.name}><Logo brand={side.brand} large/><b>{side.brand.name}</b><small>RECEIVED</small>{side.assets.map((asset,i)=><span key={i}>{asset}</span>)}</div>)}</div>}
    {layout==='duel'&&scene.opponent&&!scene.tradeSides&&<div className="wrapped-duel"><div><Logo brand={brand} large/><b>{scene.series?.[0]?points(scene.series[0].value):brand.name}</b></div><strong>VS</strong><div><Logo brand={scene.opponent} large/><b>{scene.series?.[1]?points(scene.series[1].value):scene.opponent.name}</b></div></div>}
    {layout==='ring'?<div className="ws-ring" style={{background:'conic-gradient(var(--ws-accent) '+Math.max(0,Math.min(100,scene.series?.[0]?.value??100))+'%,#ffffff20 0)'}}><div>{value}</div></div>:['columns','line','timeline','bars','grid','podium'].includes(layout)?null:value}
-   {scene.rows&&['bars','grid','podium'].includes(layout)&&<div className={'wrapped-rankings ws-'+layout+(scene.metric==='weekly'?' ws-weekly-ranks':'')+(scene.rows.some(r=>r.detail)?' ws-story-ranks':'')+((scene.metric??scene.id)==='bigtrades'?' ws-big-trades':'')}>{scene.rows.map((r,i)=><div key={r.brand.name+':'+i} className="wrapped-rank" style={{animationDelay:(scene.metric==='weekly'||layout==='bars'||layout==='podium'?(scene.rows!.length-1-i)*240:i*160)+'ms'}}><Logo brand={r.brand}/><div><div className="wrapped-rank-label"><span>{r.label} {r.heading??r.brand.name}</span><strong>{r.display??(scene.metric==='weekly'?r.value.toLocaleString('en-US',{maximumFractionDigits:2}):points(r.value))}</strong></div>{r.detail&&<div className="ws-rank-detail">{r.detail}</div>}{layout==='bars'&&<div className="wrapped-track"><div style={{width:Math.max(0,r.value/max*100)+'%',background:r.brand.primary}}/></div>}</div></div>)}</div>}
+   {!!scene.tradeCards?.length&&<TradeCardList cards={scene.tradeCards}/>}
+   {!scene.tradeCards?.length&&scene.rows&&['bars','grid','podium'].includes(layout)&&<div className={'wrapped-rankings ws-'+layout+(scene.metric==='weekly'?' ws-weekly-ranks':'')+(scene.rows.some(r=>r.detail)?' ws-story-ranks':'')+((scene.metric??scene.id)==='bigtrades'?' ws-big-trades':'')}>{scene.rows.map((r,i)=><div key={r.brand.name+':'+i} className="wrapped-rank" style={{animationDelay:(scene.metric==='weekly'||layout==='bars'||layout==='podium'?(scene.rows!.length-1-i)*240:i*160)+'ms'}}><Logo brand={r.brand}/><div><div className="wrapped-rank-label"><span>{r.label} {r.heading??r.brand.name}</span><strong>{r.display??(scene.metric==='weekly'?r.value.toLocaleString('en-US',{maximumFractionDigits:2}):points(r.value))}</strong></div>{r.detail&&<div className="ws-rank-detail">{r.detail}</div>}{layout==='bars'&&<div className="wrapped-track"><div style={{width:Math.max(0,r.value/max*100)+'%',background:r.brand.primary}}/></div>}</div></div>)}</div>}
    {layout==='line'&&(scene.race?<StandingsRace race={scene.race}/>:<SeriesChart scene={scene}/>)}
    {(layout==='columns'||layout==='timeline')&&<SeriesChart scene={scene} columns/>}
    {layout==='split'&&<div className="ws-split">{scene.series?.map((d,i)=><div key={i}><span>{d.label}</span><strong>{points(d.value)}</strong></div>)}</div>}
