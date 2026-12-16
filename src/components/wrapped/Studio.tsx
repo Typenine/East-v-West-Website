@@ -2,7 +2,7 @@
 import './wrapped.css';
 import { useEffect,useRef,useState,useCallback } from 'react';
 import { createScenes,editionKey,validateEdition,type Edition,type SavedEdition,type Scene,type Snapshot,type Layout } from '@/lib/wrapped/model';
-import { buildTemplate,generateEdition,TEMPLATES,templateUnavailableReason,replaceSceneMetric,upgradeSeasonScenes } from '@/lib/wrapped/library';
+import { buildTemplate,generateEdition,TEMPLATES,templateUnavailableReason,replaceSceneMetric,upgradeSeasonScenes,addStoryAwards } from '@/lib/wrapped/library';
 import Player from './Player';
 import { WRAPPED_TRACK } from './audio';
 import SceneView,{layoutFor} from './SceneView';
@@ -20,9 +20,9 @@ const uid=()=>typeof crypto.randomUUID==='function'?crypto.randomUUID():Date.now
 async function jsonFetch(url:string,body?:unknown){const response=await fetch(url,body===undefined?{cache:'no-store'}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'});const result=await response.json();if(!response.ok)throw new Error(result.error||'Request failed');return result;}
 const msg=(e:unknown)=>e instanceof Error?e.message:'Unexpected error';
 const workspace=(saved:ServerSaved):Workspace=>({edition:saved.edition,revision:saved.revision,history:saved.history,publishedAt:saved.publishedAt,dirty:false});
-const fresh=(snapshot:Snapshot,teamId?:number):Workspace=>({edition:{snapshot,teamId,scenes:generateEdition(snapshot,teamId),music:true,sound:true},revision:0,history:[],publishedAt:null,dirty:true});
+const fresh=(snapshot:Snapshot,teamId?:number):Workspace=>({edition:{snapshot,teamId,scenes:generateEdition(snapshot,teamId),storyAwardsVersion:1,music:true,sound:true},revision:0,history:[],publishedAt:null,dirty:true});
 function downloadJson(e:Edition){const url=URL.createObjectURL(new Blob([JSON.stringify(e,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='evw-wrapped-'+e.snapshot.season+'-'+editionKey(e.teamId)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-function layoutChoices(s:Scene):Layout[]{const layouts:Layout[]=['seasonvolume','tradedplayer','weekly','journey','rivalry','bigtrades','expensivewaivers','standingsrace','playoffpush'].includes(s.metric??s.id)?[layoutFor(s)]:s.rows?['bars','grid','podium']:s.opponent?['duel']:s.series&&s.value?['split','ring','number','award']:s.series?['line','columns','timeline']:s.value?['number','award','record']:['cover','closing','quote'];return [...new Set([layoutFor(s),...layouts])];}
+function layoutChoices(s:Scene):Layout[]{const layouts:Layout[]=['seasonvolume','tradedplayer','weekly','silver','median','cardiac','streaks','consistency','carryjob','journey','rivalry','bigtrades','expensivewaivers','standingsrace','playoffpush'].includes(s.metric??s.id)?[layoutFor(s)]:s.rows?['bars','grid','podium']:s.opponent?['duel']:s.series&&s.value?['split','ring','number','award']:s.series?['line','columns','timeline']:s.value?['number','award','record']:['cover','closing','quote'];return [...new Set([layoutFor(s),...layouts])];}
 function rebuildSavedScene(x:Scene,s:Snapshot,teamId?:number,previousSnapshot?:Snapshot):Scene{
  const metric=x.metric??x.id,base=buildTemplate(metric,s,teamId);
  if(!base){
@@ -30,10 +30,10 @@ function rebuildSavedScene(x:Scene,s:Snapshot,teamId?:number,previousSnapshot?:S
    return x;
  }
  const old=previousSnapshot?buildTemplate(metric,previousSnapshot,teamId):null;
- const layout=['weekly','journey','rivalry'].includes(metric)?layoutFor(base):layoutChoices(base).includes(layoutFor(x))?layoutFor(x):layoutFor(base);
+ const layout=['weekly','silver','median','cardiac','streaks','consistency','carryjob','journey','rivalry'].includes(metric)?layoutFor(base):layoutChoices(base).includes(layoutFor(x))?layoutFor(x):layoutFor(base);
  const legacyCaption=(metric==='bigtrades'&&x.caption==='Current analyzer values · Both sides combined · Mid-tier pick estimates')||(metric==='weekly'&&(/completed weeks · League-high scores|Highest team score each week/.test(x.caption)))||(metric==='journey'&&(x.caption==='Average team points each week'||x.caption===s.teams.find(t=>t.id===teamId)?.brand.name))||(metric==='rivalry'&&/Week \d+ · Point margin/.test(x.caption))||(teamId===undefined&&['player','rookie'].includes(metric)&&(/ · Starter points$/.test(x.caption)||x.caption==='Official award data unavailable'));
  const caption=legacyCaption||x.caption===old?.caption?base.caption:x.caption;
- const title=metric==='player'&&x.title==='PLAYER SPOTLIGHT'||metric==='rookie'&&x.title==='ROOKIE IMPACT'||metric==='rivalry'&&x.title==='RIVALRY SPOTLIGHT'?base.title:x.title;
+ const title=(metric==='carryjob'&&x.title==='THE CARRY JOB')||(metric==='consistency'&&x.title==='CONSISTENCY')?base.title:metric==='player'&&x.title==='PLAYER SPOTLIGHT'||metric==='rookie'&&x.title==='ROOKIE IMPACT'||metric==='rivalry'&&x.title==='RIVALRY SPOTLIGHT'?base.title:x.title;
  return {...base,id:x.id,metric,title,caption,layout,seconds:x.seconds,animation:x.animation??base.animation,transition:x.transition??base.transition,note:x.note===old?.note||x.note==='Retry Load additional data'?base.note:x.note??base.note,color:x.color};
 }
 export default function Studio({seasons}:{seasons:string[]}){
@@ -66,12 +66,13 @@ export default function Studio({seasons}:{seasons:string[]}){
      else{const existing=stateRef.current?.edition.snapshot;const snapshot=existing?.season===y?existing:await jsonFetch('/api/admin/wrapped?season='+encodeURIComponent(y)) as Snapshot;w=fresh(snapshot,key==='league'?undefined:Number(key));}
      const original=w.edition;
      let snapshot=original.snapshot,extraFailed=false;
-     if(snapshot.extra?.schemaVersion!==4||!snapshot.extra?.tradedPlayers||snapshot.extra.tradedPlayers.some(p=>!Number.isFinite(p.postTradePoints))||!snapshot.extra?.players||!snapshot.extra?.transactions||!snapshot.extra?.historical||!snapshot.extra?.awards||!snapshot.extra?.luck||!snapshot.extra?.tradeValues||snapshot.extra.tradeValues.items.some(x=>!x.sides?.length)||!snapshot.extra?.waiverClaims){
+     if(snapshot.extra?.schemaVersion!==5||!snapshot.extra?.pregameProjections||!snapshot.extra?.tradedPlayers||snapshot.extra.tradedPlayers.some(p=>!Number.isFinite(p.postTradePoints))||!snapshot.extra?.players||!snapshot.extra?.transactions||!snapshot.extra?.historical||!snapshot.extra?.awards||!snapshot.extra?.luck||!snapshot.extra?.tradeValues||snapshot.extra.tradeValues.items.some(x=>!x.sides?.length)||!snapshot.extra?.waiverClaims){
        setStatus('Loading player, transaction and historical statistics…');
        try{snapshot={...snapshot,extra:{...snapshot.extra,...await jsonFetch('/api/admin/wrapped/extra?season='+snapshot.season+'&throughWeek='+snapshot.throughWeek)}};}catch{extraFailed=true;}
      }
-     const scenes=response.saved||initial?upgradeSeasonScenes(original.scenes.map(x=>rebuildSavedScene(x,snapshot,original.teamId,original.snapshot)),snapshot,original.teamId,original.snapshot.extra?.tradedPlayers===undefined&&snapshot.extra?.tradedPlayers!==undefined):generateEdition(snapshot,original.teamId);
-     const edition={...original,snapshot,scenes,music:original.music??true,sound:original.sound??true};
+     const migrated=response.saved||initial?upgradeSeasonScenes(original.scenes.map(x=>rebuildSavedScene(x,snapshot,original.teamId,original.snapshot)),snapshot,original.teamId,original.snapshot.extra?.tradedPlayers===undefined&&snapshot.extra?.tradedPlayers!==undefined):generateEdition(snapshot,original.teamId);
+     const scenes=original.teamId===undefined&&original.storyAwardsVersion!==1?addStoryAwards(migrated,snapshot,original.teamId):migrated;
+     const edition={...original,snapshot,scenes,storyAwardsVersion:1 as const,music:original.music??true,sound:original.sound??true};
      w={...w,edition,dirty:w.dirty||JSON.stringify(edition)!==JSON.stringify(original)};
      put(w);undoRef.current=[];redoRef.current=[];setSelected(w.edition.scenes[0]?.id??'');setSeason(y);setBlocked(false);setStatus(extraFailed?'Additional statistics unavailable; retry Load additional data.':w.dirty?'Draft updated · autosaving':'Loaded server revision '+w.revision);
    }catch(e){setStatus('Unable to open edition: '+msg(e));}finally{setBusy(false);}
@@ -104,7 +105,7 @@ export default function Studio({seasons}:{seasons:string[]}){
    if(!window.confirm(action==='publish'?'Publish this exact edition for league members?':'Unpublish this edition? Its public link will stop working.'))return;
    setBusy(true);try{if(!await saveNow())return;const current=stateRef.current;if(!current||current.dirty)throw new Error('Save all changes first');const response=await jsonFetch(target(current.edition),{action,revision:current.revision});put({...current,publishedAt:response.publishedAt});setStatus(action==='publish'?'Published. Public link is ready.':'Unpublished. Draft preserved.');}catch(err){setStatus(msg(err));}finally{setBusy(false);}
  };
- const generateAll=async()=>{if(!s||busy||!window.confirm('Create missing team drafts for all 12 franchises? Existing team editions will not be replaced.'))return;setBusy(true);try{if(!await saveNow())return;let count=0;for(const team of s.teams){const url=api(s.season,String(team.id));const result=await jsonFetch(url);if(result.saved)continue;await jsonFetch(url,{action:'save',revision:0,edition:{snapshot:s,teamId:team.id,scenes:generateEdition(s,team.id),music:e?.music??true,sound:e?.sound??true}});count++;setStatus('Created '+count+' missing team editions…');}setStatus('Team generation complete: '+count+' new drafts. Existing drafts preserved.');}catch(err){setStatus('Generation stopped: '+msg(err)+'. Previously saved editions remain available.');}finally{setBusy(false);}};
+ const generateAll=async()=>{if(!s||busy||!window.confirm('Create missing team drafts for all 12 franchises? Existing team editions will not be replaced.'))return;setBusy(true);try{if(!await saveNow())return;let count=0;for(const team of s.teams){const url=api(s.season,String(team.id));const result=await jsonFetch(url);if(result.saved)continue;await jsonFetch(url,{action:'save',revision:0,edition:{snapshot:s,teamId:team.id,scenes:generateEdition(s,team.id),storyAwardsVersion:1,music:e?.music??true,sound:e?.sound??true}});count++;setStatus('Created '+count+' missing team editions…');}setStatus('Team generation complete: '+count+' new drafts. Existing drafts preserved.');}catch(err){setStatus('Generation stopped: '+msg(err)+'. Previously saved editions remain available.');}finally{setBusy(false);}};
  const importEdition=async(raw:string)=>{try{const parsed=validateEdition(JSON.parse(raw));await load(parsed.snapshot.season,editionKey(parsed.teamId),parsed);}catch(err){setStatus('Import failed: '+msg(err));}};
  const filtered=TEMPLATES.filter(t=>category==='All'||t.category===category);
  return <div className="mx-auto max-w-[1500px] px-3 py-6 space-y-4">
