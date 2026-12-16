@@ -34,6 +34,7 @@ export const TEMPLATES:Template[]=[
  {id:'playerhigh',name:'Highest scoring player week',category:'Players',layout:'award',description:'Highest starter score in one game'},
  {id:'rookie',name:'Rookie of the year',category:'Draft',layout:'award',description:'Official league ROY (all rostered points); team edition rookie starter contribution'},
  {id:'draft',name:'Draft return',category:'Draft',layout:'award',description:'Most starter points from this season’s draft picks for original drafting team'},
+ {id:'seasonrecord',name:'Single-season scoring record',category:'History',layout:'award',description:'New all-time regular-season points record, previous holder and margin'},
  {id:'history',name:'Across the years',category:'History',layout:'columns',description:'Completed prior regular-season totals'},
  {id:'quote',name:'Editorial interlude',category:'Story',layout:'quote',description:'Custom text, no fabricated statistic'},
  {id:'bigtrades',name:'Biggest trades',category:'Transactions',layout:'grid',description:'Top three trades by current Trade Analyzer asset value, with assets received by each team'},
@@ -128,6 +129,19 @@ export function buildTemplate(id:string,s:Snapshot,teamId?:number):Scene|null{
  if(id==='waiversteal'){
    const x=[...(s.extra?.waiverReturns??[])].filter(x=>!t||x.teamId===t.id).sort((a,b)=>b.points/Math.max(1,b.faab)-a.points/Math.max(1,a.faab))[0];if(!x)return null;
    return {...scene,brand:team(x.teamId).brand,playerId:/^\d+$/.test(x.id)?x.id:undefined,value:points(x.points),caption:x.name+' · '+team(x.teamId).brand.name+' · FAAB '+x.faab,note:'Starter points after claim · '+points(x.points/Math.max(1,x.faab))+' per FAAB dollar ($1 floor)'};
+ }
+ if(id==='seasonrecord'){
+   if(s.throughWeek!==s.regularWeeks||!s.extra?.historical?.length)return null;
+   const years=Array.from({length:Math.max(0,Number(s.season)-2023)},(_,i)=>String(2023+i));
+   if(!years.length)return null;
+   const historical=s.extra.historical.filter(x=>years.includes(x.season));
+   // Require a complete, nonduplicated history of every prior team-season.
+   if(years.some(y=>{const rows=historical.filter(r=>r.season===y);return rows.length!==12||new Set(rows.map(r=>r.teamName)).size!==12||rows.some(r=>!Number.isFinite(r.points)||r.games<13);}))return null;
+   const previous=[...historical].sort((a,b)=>b.points-a.points||a.season.localeCompare(b.season)||a.teamName.localeCompare(b.teamName))[0];
+   const leader=[...s.teams].sort((a,b)=>b.points-a.points||a.brand.name.localeCompare(b.brand.name))[0];
+   if(!leader||!previous||(t&&leader.id!==t.id)||Math.round(leader.points*100)<=Math.round(previous.points*100))return null;
+   const margin=Math.round((leader.points-previous.points)*100)/100;
+   return {...scene,title:'NEW SEASON SCORING RECORD',brand:leader.brand,record:true,value:points(leader.points),caption:leader.brand.name+' · '+s.season+' regular season',note:'Previous record: '+previous.teamName+' ('+previous.season+') · '+points(previous.points)+' pts · Broken by '+points(margin)+' pts',animation:'count',seconds:9};
  }
  if(id==='recordbreak'){
    const prior=s.extra?.priorTeamHigh;if(prior===undefined||t)return null;
@@ -357,7 +371,7 @@ export function buildTemplate(id:string,s:Snapshot,teamId?:number):Scene|null{
  return null;
 }
 export function availableTemplates(s:Snapshot,teamId?:number){return TEMPLATES.filter(t=>buildTemplate(t.id,s,teamId)!==null);}
-export function generateEdition(s:Snapshot,teamId?:number):Scene[]{const ids=teamId===undefined?['intro','seasonvolume','leader','podium','high','weekly','silver','median','consistency','close','cardiac','blowout','shootout','villain','upset','journey','streaks','allplay','luckiest','unluckiest','rivalry','trades','bigtrades','waivers','expensivewaivers','player','rookie','playerhigh','tradedplayer','carryjob','outro']:['intro','record','points','high','weekly','journey','ranking','close','luck','rivalry','trades','bigtrades','waivers','expensivewaivers','player','rookie','playerhigh','outro'];return ids.flatMap(id=>{const x=buildTemplate(id,s,teamId);return x?[x]:[];});}
+export function generateEdition(s:Snapshot,teamId?:number):Scene[]{const ids=teamId===undefined?['intro','seasonvolume','leader','seasonrecord','podium','high','weekly','silver','median','consistency','close','cardiac','blowout','shootout','villain','upset','journey','streaks','allplay','luckiest','unluckiest','rivalry','trades','bigtrades','waivers','expensivewaivers','player','rookie','playerhigh','tradedplayer','carryjob','outro']:['intro','record','points','seasonrecord','high','weekly','journey','ranking','close','luck','rivalry','trades','bigtrades','waivers','expensivewaivers','player','rookie','playerhigh','outro'];return ids.flatMap(id=>{const x=buildTemplate(id,s,teamId);return x?[x]:[];});}
 
 export function templateUnavailableReason(id:string,s:Snapshot,teamId?:number):string{
  if(buildTemplate(id,s,teamId))return '';
@@ -369,6 +383,7 @@ export function templateUnavailableReason(id:string,s:Snapshot,teamId?:number):s
  if(id==='expensivewaivers')return 'No verified paid waiver claims; retry additional data.';
  if(id==='luckiest'||id==='unluckiest')return 'Combined luck data unavailable; retry additional data.';
  if(!teamId&&(id==='player'||id==='rookie'))return 'Official award data unavailable; retry additional data.';
+ if(id==='seasonrecord')return s.throughWeek<s.regularWeeks?'Available after the regular season is complete.':'No verified new league scoring record, or historical data incomplete.';
  if(id==='history')return s.throughWeek<s.regularWeeks?'Available after the regular season is complete.':'No validated prior-season data.';
  if(['trades','waivers','faab'].includes(id))return 'Transaction data not loaded or unavailable. Retry additional data.';
  if(['player','playerhigh','rookie','draft'].includes(id))return !s.extra?.players?'Starter statistics not loaded or unavailable. Retry additional data.':id==='rookie'?'No verified rookie starters in this edition.':id==='draft'?'No verified draft-pick contributions in this edition.':'No eligible starters in this edition.';
@@ -410,4 +425,13 @@ export function addStoryAwards(scenes:Scene[],s:Snapshot,teamId?:number):Scene[]
    const outro=result.findIndex(x=>(x.metric??x.id)==='outro');let sceneId=next.id,suffix=1;while(result.some(x=>x.id===sceneId))sceneId=next.id+'-story-'+suffix++;result.splice(outro<0?result.length:outro,0,{...next,id:sceneId});
  }
  return result;
+}
+
+export function addSeasonRecord(scenes:Scene[],s:Snapshot,teamId?:number):Scene[]{
+ if(scenes.length>=60||scenes.some(x=>(x.metric??x.id)==='seasonrecord'))return scenes;
+ const record=buildTemplate('seasonrecord',s,teamId);if(!record)return scenes;
+ const result=[...scenes];const leader=result.findIndex(x=>(x.metric??x.id)==='leader');const volume=result.findIndex(x=>['seasonvolume','points'].includes(x.metric??x.id));const outro=result.findIndex(x=>(x.metric??x.id)==='outro');
+ const at=leader>=0?leader+1:volume>=0?volume+1:outro>=0?outro:result.length;
+ let id=record.id,i=1;while(result.some(x=>x.id===id))id=record.id+'-'+i++;
+ result.splice(at,0,{...record,id});return result;
 }
