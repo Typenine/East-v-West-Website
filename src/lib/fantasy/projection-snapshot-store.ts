@@ -67,3 +67,17 @@ export async function loadAllProjectionSnapshotsForWeek(args: {
     return [];
   }
 }
+
+// Retrieve only public-facing lineup totals, never private roster/optimizer payloads.
+export async function loadPregameTeamTotals(season:number,week:number,kickoff:string):Promise<{team:string;points:number}[]> {
+  const url=databaseUrl();if(!url)return [];
+  try{
+    const sql=neon(url);
+    const rows=await sql`SELECT DISTINCT ON (team) team, (payload->>'currentTotal')::double precision AS points
+      FROM weekly_projection_snapshots
+      WHERE season=${season} AND week=${week} AND generated_at < ${kickoff}::timestamptz
+        AND payload->>'available'='true' AND jsonb_typeof(payload->'currentTotal')='number'
+      ORDER BY team, generated_at DESC` as {team:string;points:number}[];
+    return rows.filter(r=>Number.isFinite(r.points)&&r.points>=0);
+  }catch(error){console.warn('[projection-snapshots] pregame team totals unavailable',error);return [];}
+}
