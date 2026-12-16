@@ -2,7 +2,7 @@
 import './wrapped.css';
 import { useEffect,useRef,useState,useCallback } from 'react';
 import { createScenes,editionKey,validateEdition,type Edition,type SavedEdition,type Scene,type Snapshot,type Layout } from '@/lib/wrapped/model';
-import { buildTemplate,generateEdition,TEMPLATES,templateUnavailableReason,replaceSceneMetric,upgradeSeasonScenes,addStoryAwards } from '@/lib/wrapped/library';
+import { buildTemplate,generateEdition,TEMPLATES,templateUnavailableReason,replaceSceneMetric,upgradeSeasonScenes,addStoryAwards,addSeasonRecord } from '@/lib/wrapped/library';
 import Player from './Player';
 import { WRAPPED_TRACK } from './audio';
 import SceneView,{layoutFor} from './SceneView';
@@ -71,8 +71,9 @@ export default function Studio({seasons}:{seasons:string[]}){
        try{snapshot={...snapshot,extra:{...snapshot.extra,...await jsonFetch('/api/admin/wrapped/extra?season='+snapshot.season+'&throughWeek='+snapshot.throughWeek)}};}catch{extraFailed=true;}
      }
      const migrated=response.saved||initial?upgradeSeasonScenes(original.scenes.map(x=>rebuildSavedScene(x,snapshot,original.teamId,original.snapshot)),snapshot,original.teamId,original.snapshot.extra?.tradedPlayers===undefined&&snapshot.extra?.tradedPlayers!==undefined):generateEdition(snapshot,original.teamId);
-     const scenes=original.teamId===undefined&&original.storyAwardsVersion!==1?addStoryAwards(migrated,snapshot,original.teamId):migrated;
-     const edition={...original,snapshot,scenes,storyAwardsVersion:1 as const,music:original.music??true,sound:original.sound??true};
+     const withAwards=original.teamId===undefined&&original.storyAwardsVersion!==1?addStoryAwards(migrated,snapshot,original.teamId):migrated;
+     const scenes=original.seasonRecordVersion===1?withAwards:addSeasonRecord(withAwards,snapshot,original.teamId);
+     const edition={...original,snapshot,scenes,storyAwardsVersion:1 as const,seasonRecordVersion:original.seasonRecordVersion??(scenes.some(x=>(x.metric??x.id)==='seasonrecord')?1 as const:undefined),music:original.music??true,sound:original.sound??true};
      w={...w,edition,dirty:w.dirty||JSON.stringify(edition)!==JSON.stringify(original)};
      put(w);undoRef.current=[];redoRef.current=[];setSelected(w.edition.scenes[0]?.id??'');setSeason(y);setBlocked(false);setStatus(extraFailed?'Additional statistics unavailable; retry Load additional data.':w.dirty?'Draft updated · autosaving':'Loaded server revision '+w.revision);
    }catch(e){setStatus('Unable to open edition: '+msg(e));}finally{setBusy(false);}
@@ -86,7 +87,9 @@ export default function Studio({seasons}:{seasons:string[]}){
      if(!extended&&s.extra&&next.throughWeek===s.throughWeek)next.extra=s.extra;
      if(!extended&&s.extra&&next.throughWeek!==s.throughWeek){next.extra=await jsonFetch('/api/admin/wrapped/extra?season='+next.season+'&throughWeek='+next.throughWeek);}
      const scenes=w.edition.scenes.map(x=>{const metric=x.metric??x.id;const old=buildTemplate(metric,s,teamId)??createScenes(s,teamId).find(a=>a.id===metric);const updated=buildTemplate(metric,next,teamId);if(!updated){if(old)throw new Error('The refreshed data cannot rebuild '+x.title+'. Existing draft kept.');return x;}return {...updated,id:x.id,metric,title:old&&x.title===old.title?updated.title:x.title,caption:(old&&x.caption===old.caption)||x.caption==='Official award data unavailable'||(metric==='carryjob'&&/ · Week \d+$/.test(x.caption))?updated.caption:x.caption,seconds:x.seconds,layout:['weekly','journey','rivalry'].includes(metric)?layoutFor(updated):layoutChoices(updated).includes(layoutFor(x))?layoutFor(x):layoutFor(updated),animation:x.animation??updated.animation,transition:x.transition??updated.transition,note:x.note===old?.note||x.note==='Retry Load additional data'||(metric==='carryjob'&&/starter points(?: · Share of single-game team score)?$/.test(x.note??''))?updated.note:x.note??updated.note,color:x.color};});
-     edit({...w.edition,snapshot:next,scenes:upgradeSeasonScenes(scenes,next,teamId,s.extra?.tradedPlayers===undefined&&next.extra?.tradedPlayers!==undefined)});setStatus(extended?'Additional data loaded. New templates are available.':'Snapshot refreshed; scene edits retained.');
+     const migrated=upgradeSeasonScenes(scenes,next,teamId,s.extra?.tradedPlayers===undefined&&next.extra?.tradedPlayers!==undefined);
+     const withRecord=w.edition.seasonRecordVersion===1?migrated:addSeasonRecord(migrated,next,teamId);
+     edit({...w.edition,snapshot:next,scenes:withRecord,seasonRecordVersion:w.edition.seasonRecordVersion??(withRecord.some(x=>(x.metric??x.id)==='seasonrecord')?1:undefined)});setStatus(extended?'Additional data loaded. New templates are available.':'Snapshot refreshed; scene edits retained.');
    }catch(e){setStatus(msg(e));}finally{setBusy(false);}
  };
  const e=state?.edition,s=e?.snapshot,scene=e?.scenes.find(x=>x.id===selected)??e?.scenes[0];
