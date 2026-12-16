@@ -5,6 +5,8 @@ import { getLeague,getTeamsData,getLeagueTransactions,getLeagueMatchups,getAllPl
 import { getLeagueStatsDatasetV2 } from '@/lib/stats/league-stats-v2';
 import { calculateHistoricalLuck } from '@/lib/fantasy/historical-luck';
 import { getTradeValues } from '@/lib/trade-analyzer/values';
+import { loadPregameTeamTotals } from '@/lib/fantasy/projection-snapshot-store';
+import { loadScheduleWeek } from '@/lib/fantasy/weekly-projection-data';
 import type { ExtraData } from '@/lib/wrapped/model';
 export const runtime='nodejs';export const dynamic='force-dynamic';export const maxDuration=60;
 const reply=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}});
@@ -19,7 +21,7 @@ export async function GET(req:Request){
   const cutoff=Number(settings.playoff_week_start??settings.playoff_start_week??15)-1;
   const finalized=season===CURRENT_SEASON?Math.min(cutoff,...teams.map(t=>t.wins+t.losses+(t.ties??0))):cutoff;
   if(teams.length!==12||throughWeek>finalized)return reply({error:'Snapshot includes an unfinalized or incomplete week'},409);
-  const warnings:string[]=[],extra:ExtraData={warnings,schemaVersion:4};
+  const warnings:string[]=[],extra:ExtraData={warnings,schemaVersion:5};
   const weeks=Array.from({length:throughWeek},(_,i)=>i+1),ids=new Set(teams.map(t=>t.rosterId));
   const rawTransactions=()=>Promise.all(weeks.map(async w=>({w,rows:await getLeagueTransactions(id!,w,opts)})));
   const transactionBatches=rawTransactions();
@@ -200,7 +202,21 @@ export async function GET(req:Request){
     }
     return {valuedAt:new Date().toISOString(),eligible,items};
   }
-  const [tx,pl,hi,aw,lu,wa,tr,pm,wr,ph,tp]=await Promise.allSettled([transactions(),players(),history(),awards(),luck(),waiverClaims(),tradeValues(),playerMoments(),waiverReturns(),statsDataset.then(d=>{const prior=d.games.filter(g=>g.gameType==='regular'&&g.season<season);return prior.length?Math.max(...prior.flatMap(g=>[g.scoreA,g.scoreB])):undefined;}),tradedPlayers()]);
+  async function pregameProjections(){
+   const normalize=(name:string)=>name.toLowerCase().replace(/[^a-z0-9]/g,'');
+   const byName=new Map(teams.map(t=>[normalize(t.teamName),t.rosterId]));
+   const batches=await Promise.all(weeks.map(async week=>{
+     const schedule=await loadScheduleWeek(season,week);
+     if(!schedule.seasonValidated||!schedule.earliestKickoff)return [];
+     const rows=await loadPregameTeamTotals(Number(season),week,schedule.earliestKickoff);
+     return rows.flatMap(row=>{const teamId=byName.get(normalize(row.team));return teamId===undefined?[]:[{week,teamId,points:row.points}];});
+   }));
+   const rows=batches.flat();
+   // Never combine incomplete archives with a different definition of underdog.
+   return new Set(rows.map(r=>r.week+':'+r.teamId)).size===weeks.length*teams.length&&rows.length===weeks.length*teams.length?rows:[];
+  }
+  const [tx,pl,hi,aw,lu,wa,tr,pm,wr,ph,tp,pg]=await Promise.allSettled([transactions(),players(),history(),awards(),luck(),waiverClaims(),tradeValues(),playerMoments(),waiverReturns(),statsDataset.then(d=>{const prior=d.games.filter(g=>g.gameType==='regular'&&g.season<season);return prior.length?Math.max(...prior.flatMap(g=>[g.scoreA,g.scoreB])):undefined;}),tradedPlayers(),pregameProjections()]);
+  extra.pregameProjections=pg.status==='fulfilled'?pg.value:[];
   if(tp.status==='fulfilled')extra.tradedPlayers=tp.value;else warnings.push('Traded-player scoring unavailable; retry additional data.');
   if(pm.status==='fulfilled')Object.assign(extra,pm.value);else warnings.push('Player moment data unavailable.');
   if(wr.status==='fulfilled')extra.waiverReturns=wr.value;else warnings.push('Waiver returns unavailable.');
