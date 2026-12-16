@@ -51,7 +51,7 @@ export const TEMPLATES:Template[]=[
  {id:"waiversteal",name:"Waiver Steal",category:"Transactions",layout:"award",description:"Starter points after claim per FAAB dollar, with a $1 floor"},
  {id:"recordbreak",name:"Franchise History",category:"History",layout:"award",description:"Highest team game compared with previous regular-season league record"},
  {id:"benchregret",name:"The Bench Regret",category:"Players",layout:"award",description:"Highest bench score in a single week"},
- {id:"carryjob",name:"The One-Man Army",category:"Players",layout:"award",description:"Largest share of a positive team score from one starter"},
+ {id:"carryjob",name:"The One-Man Army",category:"Players",layout:"award",description:"Highest share of a franchise’s full regular-season scoring contributed by one player as a starter"},
  {id:"tradefrenzy",name:"Trade Frenzy",category:"Transactions",layout:"bars",description:"Most completed trades by franchise"},
  {id:"quiet",name:"The Quiet Ones",category:"Transactions",layout:"grid",description:"Fewest completed trade, waiver and free-agent transactions"},
  {id:"playoffpush",name:"Playoff Push",category:"Analytics",layout:"grid",description:"Provisional top-seven changes in final four completed weeks (2026)"},
@@ -101,11 +101,25 @@ export function buildTemplate(id:string,s:Snapshot,teamId?:number):Scene|null{
    const x=changes[0],delta=x.last-x.first;if(!t&&(id==='latebloomer'?delta<=0:delta>=0))return null;
    return {...scene,layout:'split',brand:x.team.brand,value:signed(delta),caption:x.team.brand.name+' · Change in points per game',series:[{label:'First half',value:x.first},{label:'Second half',value:x.last}]};
  }
- if(id==='benchregret'||id==='carryjob'){
-   const list=id==='benchregret'?s.extra?.benchHighs:s.extra?.carryJobs;if(!list?.length)return null;
-   const score=(x:typeof list[number]):number=>'share' in x&&typeof x.share==='number'?x.share:x.points;
-   const x=[...list].filter(x=>!t||x.teamId===t.id).sort((a,b)=>score(b)-score(a))[0];if(!x)return null;
-   return {...scene,brand:team(x.teamId).brand,playerId:/^\d+$/.test(x.id)?x.id:undefined,value:id==='carryjob'?score(x).toFixed(1)+'%':points(x.points),caption:x.name+' · '+team(x.teamId).brand.name+' · Week '+x.week,note:id==='carryjob'?points(x.points)+' starter points · Share of single-game team score':'Points from a non-starter'};
+ if(id==='carryjob'){
+   if(!s.extra?.players)return null;
+   // Player totals are already aggregated by player and roster across finalized weeks.
+   // Only starter contributions belong in the numerator of a franchise scoring share.
+   const byPlayer=new Map<string,{id:string;name:string;teamId:number;points:number}>();
+   for(const p of s.extra.players){
+     if(t&&p.teamId!==t.id)continue;
+     const owner=s.teams.find(x=>x.id===p.teamId);
+     if(!owner||owner.points<=0||!Number.isFinite(p.points))continue;
+     const key=p.teamId+':'+p.id,prior=byPlayer.get(key);
+     if(prior)prior.points+=p.points;else byPlayer.set(key,{id:p.id,name:p.name,teamId:p.teamId,points:p.points});
+   }
+   const candidates=[...byPlayer.values()].filter(x=>x.points>0).map(x=>({...x,total:team(x.teamId).points,share:x.points/team(x.teamId).points*100})).sort((a,b)=>b.share-a.share||b.points-a.points||a.name.localeCompare(b.name)||a.teamId-b.teamId);
+   const x=candidates[0];if(!x)return null;
+   return {...scene,brand:team(x.teamId).brand,playerId:/^\d+$/.test(x.id)?x.id:undefined,value:x.share.toFixed(1)+'%',caption:x.name+' · '+team(x.teamId).brand.name,note:points(x.points)+' of '+points(x.total)+' team points · Full regular season',seconds:8};
+ }
+ if(id==='benchregret'){
+   const x=[...(s.extra?.benchHighs??[])].filter(x=>!t||x.teamId===t.id).sort((a,b)=>b.points-a.points)[0];if(!x)return null;
+   return {...scene,brand:team(x.teamId).brand,playerId:/^\d+$/.test(x.id)?x.id:undefined,value:points(x.points),caption:x.name+' · '+team(x.teamId).brand.name+' · Week '+x.week,note:'Points from a non-starter'};
  }
  if(id==='draftsteal'){
    const x=[...(s.extra?.players??[])].filter(x=>x.drafted&&x.rookie&&x.draftSlot&&x.points>0&&(!t||x.teamId===t.id)).sort((a,b)=>b.points*b.draftSlot!-a.points*a.draftSlot!)[0];if(!x)return null;
@@ -348,7 +362,7 @@ export function generateEdition(s:Snapshot,teamId?:number):Scene[]{const ids=tea
 export function templateUnavailableReason(id:string,s:Snapshot,teamId?:number):string{
  if(buildTemplate(id,s,teamId))return '';
  if(id==='rivalry')return s.season==='2026'?'Available after Week 14 is finalized.':'No configured rivalry sweep data for this season.';
- if(id==='carryjob')return 'No verified starter scoring shares; retry additional data.';
+ if(id==='carryjob')return 'No verified season-long starter scoring totals; retry additional data.';
  if(id==='upset')return 'No eligible underdog wins in the available weeks.';
  if(id==='tradedplayer')return s.extra?.tradedPlayers?'No eligible traded players in this edition.':'Traded-player scoring unavailable; retry additional data.';
  if(id==='bigtrades')return 'Trade Analyzer valuations unavailable or no fully valued trades.';
