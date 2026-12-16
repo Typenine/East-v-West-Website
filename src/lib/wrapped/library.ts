@@ -16,9 +16,15 @@ export const TEMPLATES:Template[]=[
  {id:'shootout',name:'Shootout',category:'Matchups',layout:'duel',description:'Highest combined score'},
  {id:'journey',name:'Season journey',category:'Analytics',layout:'grid',description:'Opening, midpoint, turning point and latest standings milestones'},
  {id:'weekly',name:'Weekly highs',category:'Analytics',layout:'grid',description:'Number of weeks each franchise led the league in scoring'},
+ {id:'silver',name:'The Weekly Silver Medal',category:'Analytics',layout:'grid',description:'Most second-place weekly scoring finishes'},
+ {id:'median',name:'The Perfectly Average',category:'Analytics',layout:'grid',description:'Most weeks closest to the league median'},
+ {id:'cardiac',name:'The Cardiac Kids',category:'Matchups',layout:'grid',description:'Most wins or losses decided by strictly fewer than ten points'},
+ {id:'villain',name:'The Weekly Villain',category:'Matchups',layout:'duel',description:'Most cumulative points scored by a franchise against one particular opponent'},
+ {id:'streaks',name:'Longest Winning/Losing Streak',category:'Analytics',layout:'grid',description:'Longest consecutive wins and losses, with week ranges'},
+ {id:'upset',name:'The Upset',category:'Matchups',layout:'duel',description:'Largest winning margin by an underdog, using pregame projections or entering-week scoring averages'},
  {id:'allplay',name:'All-play advantage',category:'Analytics',layout:'bars',description:'Expected wins from weekly all-play records'},
  {id:'luck',name:'Against the odds',category:'Analytics',layout:'split',description:'Actual wins minus all-play expected wins (not combined luck model)'},
- {id:'consistency',name:'Consistency',category:'Analytics',layout:'bars',description:'Lowest standard deviation of weekly scores'},
+ {id:'consistency',name:'Consistency Award',category:'Analytics',layout:'bars',description:'Lowest standard deviation of weekly scores'},
  {id:'rivalry',name:'Rivalry spotlight',category:'Matchups',layout:'grid',description:'Rivalry sweeps and swept teams across weeks 3 and 14'},
  {id:'trades',name:'Trade activity',category:'Transactions',layout:'number',description:'Completed trades during weeks 1 through cutoff'},
  {id:'waivers',name:'Waiver wire',category:'Transactions',layout:'number',description:'Completed waiver claims'},
@@ -45,7 +51,7 @@ export const TEMPLATES:Template[]=[
  {id:"waiversteal",name:"Waiver Steal",category:"Transactions",layout:"award",description:"Starter points after claim per FAAB dollar, with a $1 floor"},
  {id:"recordbreak",name:"Franchise History",category:"History",layout:"award",description:"Highest team game compared with previous regular-season league record"},
  {id:"benchregret",name:"The Bench Regret",category:"Players",layout:"award",description:"Highest bench score in a single week"},
- {id:"carryjob",name:"The Carry Job",category:"Players",layout:"award",description:"Largest share of a positive team score from one starter"},
+ {id:"carryjob",name:"The One-Man Army",category:"Players",layout:"award",description:"Largest share of a positive team score from one starter"},
  {id:"tradefrenzy",name:"Trade Frenzy",category:"Transactions",layout:"bars",description:"Most completed trades by franchise"},
  {id:"quiet",name:"The Quiet Ones",category:"Transactions",layout:"grid",description:"Fewest completed trade, waiver and free-agent transactions"},
  {id:"playoffpush",name:"Playoff Push",category:"Analytics",layout:"grid",description:"Provisional top-seven changes in final four completed weeks (2026)"},
@@ -205,6 +211,68 @@ export function buildTemplate(id:string,s:Snapshot,teamId?:number):Scene|null{
    const leaders=s.teams.map(x=>({brand:x.brand,label:'',value:counts.get(x.id)??0})).sort((a,b)=>b.value-a.value||a.brand.name.localeCompare(b.brand.name));
    return {...scene,type:'ranking',title:'WEEKLY HIGHS',rows:selectedRows(leaders),caption:'Top five · '+s.throughWeek+' completed weeks · Ties split',seconds:9};
  }
+ if(id==='silver'||id==='median'){
+   const counts=new Map(s.teams.map(x=>[x.id,0]));
+   for(let w=1;w<=s.throughWeek;w++){
+     const scores=teamRows.flatMap(x=>{const score=x.series.find(g=>g.week===w)?.value;return score===undefined?[]:[{id:x.team.id,value:Math.round(score*100)}];}).sort((a,b)=>b.value-a.value);
+     if(scores.length!==s.teams.length||scores.length<2)continue;
+     const middle=(scores[Math.floor((scores.length-1)/2)].value+scores[Math.floor(scores.length/2)].value)/2;
+     const minDist=Math.min(...scores.map(x=>Math.abs(x.value-middle)));
+     const winners=scores.filter(x=>id==='silver'?scores.filter(y=>y.value>x.value).length===1:Math.abs(x.value-middle)===minDist);
+     for(const x of winners)counts.set(x.id,(counts.get(x.id)??0)+1);
+   }
+   const list=scope.map(x=>({brand:x.brand,label:'',value:counts.get(x.id)??0,display:String(counts.get(x.id)??0)})).sort((a,b)=>b.value-a.value||a.brand.name.localeCompare(b.brand.name));
+   if(!list.some(x=>x.value>0))return null;
+   return {...rank(list,id==='silver'?'Second-highest score in a week':'Closest to the weekly league median'),title:meta.name.toUpperCase(),note:id==='silver'?'Tied second-place finishes count for each team':'Equal distances count for each team',seconds:9};
+ }
+ if(id==='cardiac'){
+   const list=scope.map(x=>{
+     const close=weeklyGames.filter(g=>g.teamId===x.id&&Math.abs(Math.round(g.score*100)-Math.round(g.against*100))>0&&Math.abs(Math.round(g.score*100)-Math.round(g.against*100))<1000);
+     const wins=close.filter(g=>g.score>g.against).length;
+     return {brand:x.brand,label:'',value:close.length,display:String(close.length),detail:wins+' close wins · '+(close.length-wins)+' close losses'};
+   }).sort((a,b)=>b.value-a.value||a.brand.name.localeCompare(b.brand.name));
+   return list.some(x=>x.value>0)?{...rank(list,'Games decided by fewer than 10 points'),title:'THE CARDIAC KIDS',note:'Wins and losses combined; ties excluded',seconds:10}:null;
+ }
+ if(id==='villain'){
+   const pairs=new Map<string,{teamId:number;opponent:number;points:number;against:number;weeks:number[]}>();
+   for(const g of weeklyGames){
+     const key=g.teamId+':'+g.opponent,entry=pairs.get(key)??{teamId:g.teamId,opponent:g.opponent,points:0,against:0,weeks:[]};
+     entry.points+=g.score;entry.against+=g.against;entry.weeks.push(g.week);pairs.set(key,entry);
+   }
+   const x=[...pairs.values()].sort((a,b)=>b.points-a.points||a.teamId-b.teamId||a.opponent-b.opponent)[0];if(!x)return null;
+   return {...scene,type:'match',brand:team(x.teamId).brand,opponent:team(x.opponent).brand,value:points(x.points),caption:team(x.teamId).brand.name+' against '+team(x.opponent).brand.name,note:x.weeks.length+' head-to-head '+(x.weeks.length===1?'game':'games')+' · '+x.weeks.sort((a,b)=>a-b).map(w=>'W'+w).join(', '),series:[{label:team(x.teamId).brand.name,value:x.points},{label:team(x.opponent).brand.name,value:x.against}],seconds:9};
+ }
+ if(id==='streaks'){
+   const streaks=scope.map(x=>{
+     let wins=0,losses=0,bestWin=0,bestLoss=0,winEnd=0,lossEnd=0;
+     for(const g of weeklyGames.filter(g=>g.teamId===x.id).sort((a,b)=>a.week-b.week)){
+       wins=g.score>g.against?wins+1:0;losses=g.score<g.against?losses+1:0;
+       if(wins>bestWin){bestWin=wins;winEnd=g.week;}if(losses>bestLoss){bestLoss=losses;lossEnd=g.week;}
+     }
+     return {team:x,bestWin,bestLoss,winEnd,lossEnd};
+   });
+   const rows=[true,false].flatMap(win=>{
+     const max=Math.max(0,...streaks.map(x=>win?x.bestWin:x.bestLoss));if(!max)return [];
+     const tied=streaks.filter(x=>(win?x.bestWin:x.bestLoss)===max);
+     const names=tied.map(x=>{const end=win?x.winEnd:x.lossEnd;return x.team.brand.name+' (W'+(end-max+1)+'–'+end+')';});
+     let detail=names.join(' · ');if(detail.length>180){let short=names[0],shown=1;while(shown<names.length&&(short+' · '+names[shown]+' · +'+(names.length-shown)+' tied').length<=180){short+=' · '+names[shown++];}detail=short+' · +'+(names.length-shown)+' tied';}
+     return [{brand:tied.length===1?tied[0].team.brand:s.league,label:'',heading:win?'Winning streak':'Losing streak',value:max,display:max+(win?' W':' L'),detail}];
+   });
+   return rows.length?{...scene,type:'ranking',title:'LONGEST STREAKS',rows,caption:'Longest consecutive regular-season wins and losses',note:'Ties break streaks',seconds:10}:null;
+ }
+ if(id==='upset'){
+   const archived=new Map((s.extra?.pregameProjections??[]).filter(x=>Number.isFinite(x.points)&&x.points>=0).map(x=>[x.week+':'+x.teamId,x.points]));
+   const complete=s.matches.every(m=>archived.has(m.week+':'+m.a)&&archived.has(m.week+':'+m.b));
+   const average=(id:number,week:number)=>{const prior=teamRows.find(x=>x.team.id===id)?.series.filter(g=>g.week<week)??[];return prior.length?prior.reduce((n,g)=>n+g.value,0)/prior.length:null;};
+   const candidates=weeklyGames.flatMap(g=>{
+     if(g.score<=g.against)return [];
+     const a=complete?archived.get(g.week+':'+g.teamId)!:average(g.teamId,g.week),b=complete?archived.get(g.week+':'+g.opponent)!:average(g.opponent,g.week);
+     if(a===null||b===null||Math.round(a*100)>=Math.round(b*100))return [];
+     return [{...g,margin:g.score-g.against,expectedA:a,expectedB:b}];
+   }).sort((a,b)=>b.margin-a.margin||(b.expectedB-b.expectedA)-(a.expectedB-a.expectedA)||a.week-b.week);
+   const x=candidates[0];if(!x)return null;
+   return {...scene,type:'match',brand:team(x.teamId).brand,opponent:team(x.opponent).brand,value:'+'+points(x.margin),caption:team(x.teamId).brand.name+' · Week '+x.week+' · Winning margin',note:(complete?'Pregame projection: ':'Entering-week scoring average: ')+points(x.expectedA)+' vs '+points(x.expectedB)+(complete?'':' · W2 onward'),series:[{label:team(x.teamId).brand.name,value:x.score},{label:team(x.opponent).brand.name,value:x.against}],seconds:10};
+ }
  if(id==='allplay')return rank(selectedRows([...allplay].sort((a,b)=>b.expected-a.expected).map((x,i)=>({brand:x.team.brand,label:'#'+(i+1),value:x.expected}))),'All-play expected wins');
  if(id==='luck'){const a=t?allplay.find(x=>x.team.id===t.id)!:[...allplay].sort((a,b)=>(b.team.wins+b.team.ties*.5-b.expected)-(a.team.wins+a.team.ties*.5-a.expected))[0];return {...scene,brand:a.team.brand,value:signed(a.team.wins+a.team.ties*.5-a.expected),caption:'Actual minus all-play expected wins · '+a.team.brand.name,series:[{label:'Actual',value:a.team.wins+a.team.ties*.5},{label:'Expected',value:a.expected}]};}
  if(id==='luckiest'||id==='unluckiest'){
@@ -233,7 +301,7 @@ export function buildTemplate(id:string,s:Snapshot,teamId?:number):Scene|null{
    const items=[...unique.values()].slice(0,5);if(!items.length)return null;
    return {...scene,type:'ranking',title:'BIGGEST WAIVER BIDS',rows:items.map((x,i)=>({brand:team(x.teamId).brand,label:'#'+(i+1),value:x.faab,heading:x.name,detail:team(x.teamId).brand.name+' · W'+x.week,display:String.fromCharCode(36)+x.faab})),caption:'Highest successful bid per player · FAAB',seconds:10};
  }
- if(id==='consistency')return rank(selectedRows(teamRows.map(x=>{const mean=x.series.reduce((n,g)=>n+g.value,0)/x.series.length;return {brand:x.team.brand,label:'SD',value:Math.sqrt(x.series.reduce((n,g)=>n+(g.value-mean)**2,0)/x.series.length)};}).sort((a,b)=>a.value-b.value)),'Lowest weekly score standard deviation');
+ if(id==='consistency')return s.throughWeek<2?null:{...rank(selectedRows(teamRows.map(x=>{const mean=x.series.reduce((n,g)=>n+g.value,0)/x.series.length;return {brand:x.team.brand,label:'',value:Math.sqrt(x.series.reduce((n,g)=>n+(g.value-mean)**2,0)/x.series.length)};}).sort((a,b)=>a.value-b.value||a.brand.name.localeCompare(b.brand.name))),'Lowest weekly scoring variation'),title:'CONSISTENCY AWARD',note:'Standard deviation of weekly scores · Lower is better'};
  if(id==='trades'||id==='waivers'||id==='faab'){
    if(!s.extra?.transactions)return null;
    const tx=s.extra.transactions.filter(x=>!t||x.teams.includes(t.id));
@@ -275,11 +343,13 @@ export function buildTemplate(id:string,s:Snapshot,teamId?:number):Scene|null{
  return null;
 }
 export function availableTemplates(s:Snapshot,teamId?:number){return TEMPLATES.filter(t=>buildTemplate(t.id,s,teamId)!==null);}
-export function generateEdition(s:Snapshot,teamId?:number):Scene[]{const ids=teamId===undefined?['intro','seasonvolume','leader','podium','high','weekly','close','blowout','shootout','journey','allplay','luckiest','unluckiest','rivalry','trades','bigtrades','waivers','expensivewaivers','player','rookie','playerhigh','tradedplayer','outro']:['intro','record','points','high','weekly','journey','ranking','close','luck','rivalry','trades','bigtrades','waivers','expensivewaivers','player','rookie','playerhigh','outro'];return ids.flatMap(id=>{const x=buildTemplate(id,s,teamId);return x?[x]:[];});}
+export function generateEdition(s:Snapshot,teamId?:number):Scene[]{const ids=teamId===undefined?['intro','seasonvolume','leader','podium','high','weekly','silver','median','consistency','close','cardiac','blowout','shootout','villain','upset','journey','streaks','allplay','luckiest','unluckiest','rivalry','trades','bigtrades','waivers','expensivewaivers','player','rookie','playerhigh','tradedplayer','carryjob','outro']:['intro','record','points','high','weekly','journey','ranking','close','luck','rivalry','trades','bigtrades','waivers','expensivewaivers','player','rookie','playerhigh','outro'];return ids.flatMap(id=>{const x=buildTemplate(id,s,teamId);return x?[x]:[];});}
 
 export function templateUnavailableReason(id:string,s:Snapshot,teamId?:number):string{
  if(buildTemplate(id,s,teamId))return '';
  if(id==='rivalry')return s.season==='2026'?'Available after Week 14 is finalized.':'No configured rivalry sweep data for this season.';
+ if(id==='carryjob')return 'No verified starter scoring shares; retry additional data.';
+ if(id==='upset')return 'No eligible underdog wins in the available weeks.';
  if(id==='tradedplayer')return s.extra?.tradedPlayers?'No eligible traded players in this edition.':'Traded-player scoring unavailable; retry additional data.';
  if(id==='bigtrades')return 'Trade Analyzer valuations unavailable or no fully valued trades.';
  if(id==='expensivewaivers')return 'No verified paid waiver claims; retry additional data.';
@@ -313,6 +383,17 @@ export function upgradeSeasonScenes(scenes:Scene[],s:Snapshot,teamId?:number,add
  if(addTradedAward&&result.length<60&&!result.some(x=>metric(x)==='tradedplayer')){
    const award=buildTemplate('tradedplayer',s,teamId);
    if(award){const outro=result.findIndex(x=>metric(x)==='outro');result.splice(outro<0?result.length:outro,0,award);}
+ }
+ return result;
+}
+
+export const STORY_AWARD_IDS=['silver','median','consistency','cardiac','villain','streaks','upset','carryjob'] as const;
+export function addStoryAwards(scenes:Scene[],s:Snapshot,teamId?:number):Scene[]{
+ const result=[...scenes];
+ for(const id of STORY_AWARD_IDS){
+   if(result.length>=60||result.some(x=>(x.metric??x.id)===id))continue;
+   const next=buildTemplate(id,s,teamId);if(!next)continue;
+   const outro=result.findIndex(x=>(x.metric??x.id)==='outro');result.splice(outro<0?result.length:outro,0,next);
  }
  return result;
 }
