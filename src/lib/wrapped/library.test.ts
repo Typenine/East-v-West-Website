@@ -91,7 +91,15 @@ it('requires a genuine pregame underdog and never fills missing projections with
  expect(buildTemplate('upset',{...snapshot,extra:{pregameProjections:projections.slice(1)}})).toBeNull();
 });
 it('adds story slides once and reuses the carry job and consistency metrics',()=>{
- const data:Snapshot={...snapshot,extra:{carryJobs:[{id:'123',name:'Player A',teamId:1,week:1,points:40,share:40}]}};
+ const data:Snapshot={...snapshot,extra:{players:[{id:'123',name:'Player A',teamId:1,points:40,high:40,week:1,starts:1,rookie:false,drafted:false}]}};
  const old=[buildTemplate('consistency',data)!,buildTemplate('outro',data)!];
  const updated=addStoryAwards(old,data);expect(updated.filter(x=>x.metric==='consistency')).toHaveLength(1);expect(updated.find(x=>x.metric==='carryjob')?.title).toBe('THE ONE-MAN ARMY');expect(updated.at(-1)?.metric).toBe('outro');expect(addStoryAwards(updated,data)).toEqual(updated);expect(validateEdition({snapshot:data,scenes:updated}).scenes).toEqual(updated);
+});
+
+it('ranks One-Man Army using season totals, not a single week or another franchise’s points',()=>{
+ const base={high:60,week:1,starts:2,rookie:false,drafted:false};
+ const data:Snapshot={...snapshot,extra:{players:[{...base,id:'123',name:'Season leader',teamId:1,points:100},{...base,id:'456',name:'Single-week leader',teamId:2,points:80},{...base,id:'123',name:'Season leader',teamId:3,points:10}],carryJobs:[{id:'456',name:'Single-week leader',teamId:2,week:1,points:80,share:80}]}};
+ const award=buildTemplate('carryjob',data)!;expect(award.playerId).toBe('123');expect(award.brand?.name).toBe('Team 1');expect(award.value).toBe((100/206*100).toFixed(1)+'%');expect(award.note).toContain('100.00 of 206.00 team points');
+ expect(buildTemplate('carryjob',data,3)?.value).toBe((10/208*100).toFixed(1)+'%');
+ expect(buildTemplate('carryjob',{...snapshot,extra:{carryJobs:data.extra!.carryJobs}})).toBeNull();
 });
