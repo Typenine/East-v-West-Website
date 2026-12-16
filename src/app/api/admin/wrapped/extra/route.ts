@@ -7,7 +7,7 @@ import { calculateHistoricalLuck } from '@/lib/fantasy/historical-luck';
 import { getTradeValues } from '@/lib/trade-analyzer/values';
 import { loadPregameTeamTotals } from '@/lib/fantasy/projection-snapshot-store';
 import { loadScheduleWeek } from '@/lib/fantasy/weekly-projection-data';
-import type { ExtraData } from '@/lib/wrapped/model';
+import { completedBeforeCutoff,type ExtraData } from '@/lib/wrapped/model';
 export const runtime='nodejs';export const dynamic='force-dynamic';export const maxDuration=60;
 const reply=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}});
 export async function GET(req:Request){
@@ -21,10 +21,35 @@ export async function GET(req:Request){
   const cutoff=Number(settings.playoff_week_start??settings.playoff_start_week??15)-1;
   const finalized=season===CURRENT_SEASON?Math.min(cutoff,...teams.map(t=>t.wins+t.losses+(t.ties??0))):cutoff;
   if(teams.length!==12||throughWeek>finalized)return reply({error:'Snapshot includes an unfinalized or incomplete week'},409);
-  const warnings:string[]=[],extra:ExtraData={warnings,schemaVersion:5};
+  const warnings:string[]=[],extra:ExtraData={warnings,schemaVersion:6};
   const weeks=Array.from({length:throughWeek},(_,i)=>i+1),ids=new Set(teams.map(t=>t.rosterId));
-  const rawTransactions=()=>Promise.all(weeks.map(async w=>({w,rows:await getLeagueTransactions(id!,w,opts)})));
-  const transactionBatches=rawTransactions();
+  // Week labels can lag behind the actual NFL schedule. Bound ALL transaction metrics by completion time.
+  async function transactionEnd(){
+   if(season==='2026'&&throughWeek===14)return Date.parse('2026-12-15T06:00:00Z');
+   const schedule=await loadScheduleWeek(season,throughWeek);
+   if(!schedule.seasonValidated||!schedule.hasGames)throw new Error('Unable to verify final game date');
+   const times=Object.values(schedule.kickoffByTeam).map(Date.parse).filter(Number.isFinite);
+   if(!times.length)throw new Error('Missing final game date');
+   // End of the final game day in America/Chicago, with DST handled.
+   const fmt=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'});
+   const parts=fmt.formatToParts(new Date(Math.max(...times)));
+   const get=(type:string)=>Number(parts.find(p=>p.type===type)?.value);
+   const next=Date.UTC(get('year'),get('month')-1,get('day')+1);
+   const offsetFmt=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',timeZoneName:'longOffset'});
+   const offset=offsetFmt.formatToParts(new Date(next+6*3600000)).find(p=>p.type==='timeZoneName')?.value.match(/GMT([+-])(\d{2}):(\d{2})/);
+   if(!offset)throw new Error('Unable to establish transaction cutoff');
+   return next-(offset[1]==='-'?-1:1)*(Number(offset[2])*60+Number(offset[3]))*60000;
+  }
+  const transactionBatches=(async()=>{
+   const end=await transactionEnd();
+   const batches=await Promise.all(weeks.map(async w=>({w,rows:await getLeagueTransactions(id!,w,{...opts,forceFresh:true})})));
+   const filtered=batches.map(({w,rows})=>{
+    if(!Array.isArray(rows))throw new Error('Invalid transaction data');
+    return {w,rows:rows.filter(tx=>['complete','completed'].includes(String(tx.status).toLowerCase())&&completedBeforeCutoff(tx,end))};
+   });
+   extra.transactionCutoff=new Date(end).toISOString();
+   return filtered;
+  })();
   const playerMetadata=getAllPlayersCached(undefined,{...opts,timeoutMs:15000});
   const statsDataset=getLeagueStatsDatasetV2();
   async function transactions(){
