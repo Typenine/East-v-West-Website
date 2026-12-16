@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {buildTemplate,generateEdition,TEMPLATES,upgradeSeasonScenes,addStoryAwards,addSeasonRecord} from './library';
-import {summarizeTeams,validateEdition,type Snapshot,type Brand,type Match} from './model';
+import {summarizeTeams,validateEdition,completedBeforeCutoff,hasTransactionCutoff,type Snapshot,type Brand,type Match} from './model';
 const brand=(n:number):Brand=>({name:'Team '+n,logo:'/assets/teams/team'+n+'.png',primary:'#123456',secondary:'#654321'});
 const ids=Array.from({length:12},(_,i)=>({id:i+1,brand:brand(i+1)}));
 const matches:Match[]=Array.from({length:12},(_,i)=>({week:i<6?1:2,a:(i%6)*2+1,b:(i%6)*2+2,scoreA:100+i,scoreB:99+i}));
@@ -110,4 +110,16 @@ it('celebrates only a verified new regular-season scoring record',()=>{
  const record=buildTemplate('seasonrecord',data)!;expect(record.brand?.name).toBe('Team 1');expect(record.value).toBe('2,037.30');expect(record.note).toContain('Team 12 (2025)');expect(record.note).toContain('50.84');expect(record.record).toBe(true);
  expect(buildTemplate('seasonrecord',data,2)).toBeNull();expect(buildTemplate('seasonrecord',{...data,regularWeeks:14})).toBeNull();expect(buildTemplate('seasonrecord',{...data,extra:{historical:historical.slice(1)}})).toBeNull();
  const scenes=[buildTemplate('intro',data)!,buildTemplate('leader',data)!,buildTemplate('outro',data)!];const next=addSeasonRecord(scenes,data);expect(next.map(x=>x.metric)).toEqual(['intro','leader','seasonrecord','outro']);expect(addSeasonRecord(next,data)).toEqual(next);
+});
+
+it('excludes postseason transactions even when Sleeper still reports week fourteen',()=>{
+ const cutoff=Date.parse('2026-12-15T06:00:00Z');
+ const before=Date.parse('2026-12-09T14:18:04.810Z');
+ const tucker=Date.parse('2026-12-15T20:04:48.836Z');
+ const williams=Date.parse('2026-12-16T04:28:57.730Z');
+ expect(completedBeforeCutoff({created:before,status_updated:before},cutoff)).toBe(true);
+ expect(completedBeforeCutoff({created:tucker,status_updated:tucker},cutoff)).toBe(false);
+ expect(completedBeforeCutoff({created:williams,status_updated:williams},cutoff)).toBe(false);
+ expect(completedBeforeCutoff({created:before,status_updated:cutoff},cutoff)).toBe(false);
+ expect(hasTransactionCutoff({...snapshot,extra:{schemaVersion:5}})).toBe(false);
 });
