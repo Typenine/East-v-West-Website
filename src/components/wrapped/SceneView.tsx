@@ -1,5 +1,5 @@
 'use client';
-import { useEffect,useState } from 'react';
+import { useEffect,useRef,useState } from 'react';
 import type { Brand, Scene, Snapshot, TradeCard } from '@/lib/wrapped/model';
 import { points } from '@/lib/wrapped/model';
 export type SceneSnapshot=Pick<Snapshot,'season'|'throughWeek'|'regularWeeks'|'league'>;
@@ -54,11 +54,34 @@ function TradeCardList({cards}:{cards:TradeCard[]}){
  </div>;
 }
 export default function SceneView({snapshot,scene}:{snapshot:SceneSnapshot;scene:Scene}){
+ const artRef=useRef<HTMLDivElement>(null);
+ // All templates (including Studio preview) use the same content-fit rules.
+ useEffect(()=>{
+  const art=artRef.current,main=art?.querySelector<HTMLElement>('.ws-main');if(!art||!main)return;
+  let frame=0,disposed=false;
+  const selectors='.ws-main,.ws-main h2,.wrapped-number,.ws-main p,.ws-main small,.wrapped-rank,.wrapped-rank-label,.wrapped-rank-label span,.wrapped-rank-label strong,.ws-rank-detail,.ws-split>div,.ws-split strong,.ws-traded-player-stats>div,.ws-traded-player-stats strong,.ws-trade-card,.ws-trade-card-side,.ws-trade-card-assets,.ws-trade-card-rank,.ws-trade-card-side header,.ws-race-legend,.ws-col,.wrapped-duel>div,.ws-ring>div,.ws-topline,.ws-bottomline';
+  const fit=()=>{
+   if(disposed||!art.clientWidth||!art.clientHeight)return;
+   // Measure layout dimensions, not animation transforms.
+   const boxes=Array.from(art.querySelectorAll<HTMLElement>(selectors));
+   for(let i=0;i<=20;i++){
+    art.style.setProperty('--ws-fit',String(1-i*.035));
+    const overflow=boxes.some(el=>el.clientWidth>0&&(el.scrollWidth>el.clientWidth+2||el.scrollHeight>el.clientHeight+2));
+    if(!overflow)break;
+   }
+  };
+  const schedule=()=>{if(disposed)return;cancelAnimationFrame(frame);frame=requestAnimationFrame(fit);};
+  const observer=new ResizeObserver(schedule);observer.observe(art);
+  art.addEventListener('load',schedule,true);
+  art.addEventListener('animationend',schedule);
+  schedule();void document.fonts?.ready.then(schedule);
+  return()=>{disposed=true;cancelAnimationFrame(frame);observer.disconnect();art.removeEventListener('load',schedule,true);art.removeEventListener('animationend',schedule);};
+ },[scene]);
  const metric=scene.metric??scene.id,brand=scene.brand??snapshot.league, layout=layoutFor(scene), max=Math.max(1,...(scene.rows??[]).map(r=>r.value));
  const style={'--ws-primary':scene.color??brand.primary,'--ws-secondary':brand.secondary,'--ws-accent':brand.accent??brand.secondary} as React.CSSProperties;
  const category=scene.record?'record':['player','rookie','playerhigh','tradedplayer','draftsteal','waiversteal','carryjob','benchregret'].includes(scene.metric??'')?'awards':['tradefeature','bigtrades','trades','tradefrenzy','waivers','expensivewaivers','faab'].includes(scene.metric??'')?'transactions':['rivalry','close','shootout','blowout','heartbreaker','robbery','upset','villain','cardiac'].includes(scene.metric??'')?'matchups':'classic';
  const value=scene.value?<div className="wrapped-number"><Counter value={scene.value} animate={scene.animation==='count'}/></div>:null;
- return <div className={'ws-art ws-theme-'+category+' ws-layout-'+layout+(scene.tradeCards?.length?' ws-top-trades-art':'')+' ws-animation-'+(scene.animation??'pop')+' ws-transition-'+(scene.transition??'slide')} style={style}>
+ return <div ref={artRef} className={'ws-art ws-theme-'+category+' ws-layout-'+layout+(scene.tradeCards?.length?' ws-top-trades-art':'')+' ws-animation-'+(scene.animation??'pop')+' ws-transition-'+(scene.transition??'slide')} style={style}>
   <div className="ws-pattern" aria-hidden="true"/><div className="ws-topline"><Logo brand={snapshot.league}/><span>EVW / {snapshot.season}</span><span>{snapshot.throughWeek<snapshot.regularWeeks?'SEASON IN PROGRESS':'REGULAR SEASON'}</span></div>
   <div className="ws-main">
    {(layout==='cover'||layout==='closing'||layout==='award'||layout==='record')&&<div className="ws-emblem">{scene.playerId?<PlayerPortrait key={scene.playerId} id={scene.playerId} brand={brand}/>:<Logo brand={brand} large/>}</div>}
