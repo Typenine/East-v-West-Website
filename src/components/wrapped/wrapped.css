@@ -162,3 +162,11 @@ html:has(.ws-public-story),body:has(.ws-public-story){overflow:hidden!important;
 .ws-split strong,.ws-traded-player-stats strong,.wrapped-duel b,.ws-trade-card-rank b,.ws-col strong,.ws-ring>div{white-space:nowrap;overflow-wrap:normal;word-break:normal}
 .ws-trade-card-list{flex:1 1 0;min-height:0}
 .ws-topline span,.ws-bottomline span{min-width:0;overflow-wrap:normal;word-break:normal}
+
+/* Keep normal desktop scale; fit actual content instead of font glyph overflow. */
+.ws-art,.ws-public-canvas .ws-art{--ws-u:calc(var(--ws-base-u,min(1cqw,.5625cqh)) * var(--ws-fit,1))}
+.ws-art.ws-measuring,.ws-art.ws-measuring *{transform:none!important}
+.ws-main h2,.ws-main .wrapped-number{line-height:1.08}
+.ws-main .wrapped-number,.ws-main h2{box-sizing:border-box;max-width:100%}
+.ws-main .wrapped-rank-label strong,.ws-split strong,.ws-traded-player-stats strong,.ws-trade-card-rank b,.wrapped-duel b,.ws-col strong{min-width:0;max-width:100%}
+.ws-main .ws-split>div{min-width:0}
