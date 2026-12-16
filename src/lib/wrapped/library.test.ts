@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {buildTemplate,generateEdition,TEMPLATES,upgradeSeasonScenes} from './library';
+import {buildTemplate,generateEdition,TEMPLATES,upgradeSeasonScenes,addStoryAwards} from './library';
 import {summarizeTeams,validateEdition,type Snapshot,type Brand,type Match} from './model';
 const brand=(n:number):Brand=>({name:'Team '+n,logo:'/assets/teams/team'+n+'.png',primary:'#123456',secondary:'#654321'});
 const ids=Array.from({length:12},(_,i)=>({id:i+1,brand:brand(i+1)}));
@@ -20,7 +20,7 @@ describe('Expanded Wrapped data and templates',()=>{
  });
  it('never substitutes unavailable data with fabricated values',()=>{
    for(const id of ['player','trades','faab','history','draft','bigtrades','expensivewaivers','luckiest','unluckiest'])expect(buildTemplate(id,snapshot)).toBeNull();
-   expect(TEMPLATES.length).toBe(51);
+   expect(TEMPLATES.length).toBe(57);
  });
  it('validates server editions and rejects duplicate scenes and invalid data',()=>{
    const edition={snapshot,scenes:generateEdition(snapshot)};
@@ -73,4 +73,25 @@ it('ranks traded players by full-season scoring and hides duplicate after-trade 
  expect(buildTemplate('tradedplayer',{...s,extra:{tradedPlayers:[{...p,postTradePoints:300}]}})?.series).toBeUndefined();
  expect(buildTemplate('tradedplayer',s,3)).toBeNull();
  expect(upgradeSeasonScenes([buildTemplate('outro',s)!],s,undefined,true).map(x=>x.metric)).toEqual(['tradedplayer','outro']);
+});
+
+it('calculates silver, median, close games, cumulative head-to-head points and streaks',()=>{
+ const silver=buildTemplate('silver',snapshot)!;expect(silver.rows?.some(r=>r.brand.name==='Team 12'&&r.value===2)).toBe(true);expect(silver.rows?.[0].value).toBe(2);
+ const median=buildTemplate('median',snapshot)!;expect(median.rows?.[0].value).toBe(2);
+ const cardiac=buildTemplate('cardiac',snapshot)!;expect(cardiac.rows?.[0].value).toBe(2);
+ const villain=buildTemplate('villain',snapshot)!;expect(villain.brand?.name).toBe('Team 11');expect(villain.value).toBe('216.00');
+ const streak=buildTemplate('streaks',snapshot)!;expect(streak.rows?.map(x=>x.display)).toEqual(['2 W','2 L']);
+ expect(buildTemplate('consistency',snapshot)?.rows?.[0].value).toBe(3);
+});
+it('requires a genuine pregame underdog and never fills missing projections with hindsight',()=>{
+ const projections=Array.from({length:2},(_,i)=>ids.map(t=>({week:i+1,teamId:t.id,points:t.id%2===1?90:100}))).flat();
+ const data:Snapshot={...snapshot,extra:{pregameProjections:projections}};const upset=buildTemplate('upset',data)!;
+ expect(upset.value).toBe('+1.00');expect(upset.note).toContain('Pregame projection:');
+ expect(buildTemplate('upset',snapshot)).toBeNull();
+ expect(buildTemplate('upset',{...snapshot,extra:{pregameProjections:projections.slice(1)}})).toBeNull();
+});
+it('adds story slides once and reuses the carry job and consistency metrics',()=>{
+ const data:Snapshot={...snapshot,extra:{carryJobs:[{id:'123',name:'Player A',teamId:1,week:1,points:40,share:40}]}};
+ const old=[buildTemplate('consistency',data)!,buildTemplate('outro',data)!];
+ const updated=addStoryAwards(old,data);expect(updated.filter(x=>x.metric==='consistency')).toHaveLength(1);expect(updated.find(x=>x.metric==='carryjob')?.title).toBe('THE ONE-MAN ARMY');expect(updated.at(-1)?.metric).toBe('outro');expect(addStoryAwards(updated,data)).toEqual(updated);expect(validateEdition({snapshot:data,scenes:updated}).scenes).toEqual(updated);
 });
