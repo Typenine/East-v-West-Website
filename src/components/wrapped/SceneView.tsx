@@ -55,27 +55,44 @@ function TradeCardList({cards}:{cards:TradeCard[]}){
 }
 export default function SceneView({snapshot,scene}:{snapshot:SceneSnapshot;scene:Scene}){
  const artRef=useRef<HTMLDivElement>(null);
- // All templates (including Studio preview) use the same content-fit rules.
+ // Size the canvas from its actual dimensions; only shrink content that cannot fit.
  useEffect(()=>{
   const art=artRef.current,main=art?.querySelector<HTMLElement>('.ws-main');if(!art||!main)return;
   let frame=0,disposed=false;
-  const selectors='.ws-main,.ws-main h2,.wrapped-number,.ws-main p,.ws-main small,.wrapped-rank,.wrapped-rank-label,.wrapped-rank-label span,.wrapped-rank-label strong,.ws-rank-detail,.ws-split>div,.ws-split strong,.ws-traded-player-stats>div,.ws-traded-player-stats strong,.ws-trade-card,.ws-trade-card-side,.ws-trade-card-assets,.ws-trade-card-rank,.ws-trade-card-side header,.ws-race-legend,.ws-col,.wrapped-duel>div,.ws-ring>div,.ws-topline,.ws-bottomline';
+  const textSelectors='.ws-main h2,.wrapped-number,.ws-split strong,.ws-traded-player-stats strong,.wrapped-rank-label strong,.ws-trade-card-rank b,.wrapped-duel b,.ws-col strong';
   const fit=()=>{
    if(disposed||!art.clientWidth||!art.clientHeight)return;
-   // Measure layout dimensions, not animation transforms.
-   const boxes=Array.from(art.querySelectorAll<HTMLElement>(selectors));
-   for(let i=0;i<=20;i++){
-    art.style.setProperty('--ws-fit',String(1-i*.035));
-    const overflow=boxes.some(el=>el.clientWidth>0&&(el.scrollWidth>el.clientWidth+2||el.scrollHeight>el.clientHeight+2));
-    if(!overflow)break;
-   }
+   const base=Math.min(art.clientWidth/100,art.clientHeight/1600*9);
+   art.style.setProperty('--ws-base-u',base+'px');
+   art.classList.add('ws-measuring');
+   try{
+    const texts=Array.from(main.querySelectorAll<HTMLElement>(textSelectors));
+    const children=Array.from(main.children).filter((el):el is HTMLElement=>el instanceof HTMLElement||el instanceof SVGElement) as HTMLElement[];
+    const number=(value:string)=>parseFloat(value)||0;
+    for(let i=0;i<=14;i++){
+     art.style.setProperty('--ws-fit',String(1-i*.04));
+     for(const el of texts)el.style.removeProperty('font-size');
+     // A long number or unbreakable heading should shrink by itself, not shrink the whole slide.
+     for(const el of texts){
+      const available=el.clientWidth;
+      if(available>4&&el.scrollWidth>available+3){
+       const size=number(getComputedStyle(el).fontSize);
+       if(size>0)el.style.fontSize=Math.max(1,size*(available-2)/el.scrollWidth)+'px';
+      }
+     }
+     const css=getComputedStyle(main);
+     const required=children.reduce((sum,el)=>{const style=getComputedStyle(el);return sum+el.getBoundingClientRect().height+number(style.marginTop)+number(style.marginBottom);},0)+Math.max(0,children.length-1)*number(css.rowGap)+number(css.paddingTop)+number(css.paddingBottom);
+     // Glyphs can extend beyond their line boxes by a few pixels. Do not count this as vertical overflow.
+     const tradeOverflow=Array.from(main.querySelectorAll<HTMLElement>('.ws-trade-card-side')).some(side=>side.scrollHeight>side.clientHeight+6||side.scrollWidth>side.clientWidth+4);
+     if(required<=main.clientHeight+4&&!tradeOverflow)break;
+    }
+   }finally{art.classList.remove('ws-measuring');}
   };
   const schedule=()=>{if(disposed)return;cancelAnimationFrame(frame);frame=requestAnimationFrame(fit);};
   const observer=new ResizeObserver(schedule);observer.observe(art);
   art.addEventListener('load',schedule,true);
-  art.addEventListener('animationend',schedule);
   schedule();void document.fonts?.ready.then(schedule);
-  return()=>{disposed=true;cancelAnimationFrame(frame);observer.disconnect();art.removeEventListener('load',schedule,true);art.removeEventListener('animationend',schedule);};
+  return()=>{disposed=true;cancelAnimationFrame(frame);observer.disconnect();art.removeEventListener('load',schedule,true);};
  },[scene]);
  const metric=scene.metric??scene.id,brand=scene.brand??snapshot.league, layout=layoutFor(scene), max=Math.max(1,...(scene.rows??[]).map(r=>r.value));
  const style={'--ws-primary':scene.color??brand.primary,'--ws-secondary':brand.secondary,'--ws-accent':brand.accent??brand.secondary} as React.CSSProperties;
