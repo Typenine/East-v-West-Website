@@ -24,7 +24,7 @@ export const TEMPLATES:Template[]=[
  {id:'upset',name:'The Upset',category:'Matchups',layout:'duel',description:'Largest winning margin by an underdog, using pregame projections or entering-week scoring averages'},
  {id:'allplay',name:'All-play advantage',category:'Analytics',layout:'bars',description:'Expected wins from weekly all-play records'},
  {id:'luck',name:'Against the odds',category:'Analytics',layout:'split',description:'Actual wins minus all-play expected wins (not combined luck model)'},
- {id:'consistency',name:'Consistency Award',category:'Analytics',layout:'bars',description:'Lowest standard deviation of weekly scores'},
+ {id:'consistency',name:'Consistency Award',category:'Analytics',layout:'grid',description:'Lowest standard deviation of weekly scores'},
  {id:'rivalry',name:'Rivalry spotlight',category:'Matchups',layout:'grid',description:'Rivalry sweeps and swept teams across weeks 3 and 14'},
  {id:'trades',name:'Trade activity',category:'Transactions',layout:'number',description:'Completed trades during weeks 1 through cutoff'},
  {id:'waivers',name:'Waiver wire',category:'Transactions',layout:'number',description:'Completed waiver claims'},
@@ -105,7 +105,7 @@ export function buildTemplate(id:string,s:Snapshot,teamId?:number):Scene|null{
    const list=id==='benchregret'?s.extra?.benchHighs:s.extra?.carryJobs;if(!list?.length)return null;
    const score=(x:typeof list[number]):number=>'share' in x&&typeof x.share==='number'?x.share:x.points;
    const x=[...list].filter(x=>!t||x.teamId===t.id).sort((a,b)=>score(b)-score(a))[0];if(!x)return null;
-   return {...scene,brand:team(x.teamId).brand,playerId:/^\d+$/.test(x.id)?x.id:undefined,value:id==='carryjob'?score(x).toFixed(1)+'%':points(x.points),caption:x.name+' · '+team(x.teamId).brand.name+' · Week '+x.week,note:id==='carryjob'?points(x.points)+' starter points':'Points from a non-starter'};
+   return {...scene,brand:team(x.teamId).brand,playerId:/^\d+$/.test(x.id)?x.id:undefined,value:id==='carryjob'?score(x).toFixed(1)+'%':points(x.points),caption:x.name+' · '+team(x.teamId).brand.name+' · Week '+x.week,note:id==='carryjob'?points(x.points)+' starter points · Share of single-game team score':'Points from a non-starter'};
  }
  if(id==='draftsteal'){
    const x=[...(s.extra?.players??[])].filter(x=>x.drafted&&x.rookie&&x.draftSlot&&x.points>0&&(!t||x.teamId===t.id)).sort((a,b)=>b.points*b.draftSlot!-a.points*a.draftSlot!)[0];if(!x)return null;
