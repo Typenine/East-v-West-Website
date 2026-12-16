@@ -53,7 +53,8 @@ export function createScenes(s: Snapshot, teamId?: number): Scene[] {
 
 export type Layout = 'cover'|'number'|'bars'|'duel'|'line'|'columns'|'award'|'podium'|'grid'|'timeline'|'ring'|'split'|'quote'|'record'|'closing';
 export type ExtraData = {
-  schemaVersion?: 2|3|4;
+  schemaVersion?: 2|3|4|5;
+  pregameProjections?: {week:number;teamId:number;points:number}[];
   tradedPlayers?: {id:string;name:string;points:number;postTradePoints:number;firstTradeWeek:number;teamIds:number[];lastRosterId:number|null;tradeCount:number}[];
   benchHighs?:{id:string;name:string;teamId:number;week:number;points:number}[];
   carryJobs?:{id:string;name:string;teamId:number;week:number;points:number;share:number}[];
@@ -68,7 +69,7 @@ export type ExtraData = {
   historical?: {season:string;teamName:string;points:number;wins:number;games:number}[];
   warnings?: string[];
 };
-export type Edition = { snapshot:Snapshot; teamId?:number; scenes:Scene[]; music?:boolean; sound?:boolean };
+export type Edition = { snapshot:Snapshot; teamId?:number; scenes:Scene[]; music?:boolean; sound?:boolean; storyAwardsVersion?:1 };
 export type SavedEdition = { revision:number; updatedAt:string; edition:Edition; history:{revision:number;updatedAt:string;edition:Edition}[]; publishedAt:string|null };
 export const editionKey=(teamId?:number)=>teamId===undefined?'league':String(teamId);
 export function validateEdition(value:unknown): Edition {
