@@ -2,7 +2,7 @@ import { cookies } from 'next/headers';
 import { isAdminCookieValue } from '@/lib/auth/admin';
 import { CURRENT_SEASON,getLeagueIdForSeason } from '@/lib/constants/league';
 import { getTeamsData,getLeague } from '@/lib/utils/sleeper-api';
-import { editionKey,validateEdition,type Brand,type Edition,type SavedEdition } from '@/lib/wrapped/model';
+import { editionKey,validateEdition,hasTransactionCutoff,TRANSACTION_METRICS,type Brand,type Edition,type SavedEdition } from '@/lib/wrapped/model';
 import { loadDraft,saveDraft,setPublished } from '@/lib/wrapped/store';
 export const runtime='nodejs';export const dynamic='force-dynamic';export const maxDuration=60;
 const reply=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}});
@@ -54,6 +54,7 @@ export async function POST(req:Request){
      if(!saved||saved.revision!==revision)return reply({error:'Save the latest draft before publishing'},409);
      if(body.action==='unpublish')return await setPublished(season,key,revision,null)?reply({publishedAt:null}):reply({error:'Draft changed'},409);
      const e=validateEdition(saved.edition);
+     if(e.scenes.some(x=>TRANSACTION_METRICS.some(id=>id===(x.metric??x.id)))&&!hasTransactionCutoff(e.snapshot))return reply({error:'Load additional data to verify the regular-season transaction cutoff before publishing.'},409);
      const leagueId=getLeagueIdForSeason(season)!;
      const [league,teams]=await Promise.all([getLeague(leagueId),getTeamsData(leagueId,{forceFresh:true,timeoutMs:8000,retries:1})]);
      const settings=(league?.settings??{}) as {playoff_week_start?:number;playoff_start_week?:number};
