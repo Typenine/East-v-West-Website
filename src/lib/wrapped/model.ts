@@ -69,7 +69,7 @@ export type ExtraData = {
   historical?: {season:string;teamName:string;points:number;wins:number;games:number}[];
   warnings?: string[];
 };
-export type Edition = { snapshot:Snapshot; teamId?:number; scenes:Scene[]; music?:boolean; sound?:boolean; storyAwardsVersion?:1 };
+export type Edition = { snapshot:Snapshot; teamId?:number; scenes:Scene[]; music?:boolean; sound?:boolean; storyAwardsVersion?:1; seasonRecordVersion?:1 };
 export type SavedEdition = { revision:number; updatedAt:string; edition:Edition; history:{revision:number;updatedAt:string;edition:Edition}[]; publishedAt:string|null };
 export const editionKey=(teamId?:number)=>teamId===undefined?'league':String(teamId);
 export function validateEdition(value:unknown): Edition {
