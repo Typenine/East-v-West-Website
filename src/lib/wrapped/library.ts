@@ -393,7 +393,7 @@ export function addStoryAwards(scenes:Scene[],s:Snapshot,teamId?:number):Scene[]
  for(const id of STORY_AWARD_IDS){
    if(result.length>=60||result.some(x=>(x.metric??x.id)===id))continue;
    const next=buildTemplate(id,s,teamId);if(!next)continue;
-   const outro=result.findIndex(x=>(x.metric??x.id)==='outro');result.splice(outro<0?result.length:outro,0,next);
+   const outro=result.findIndex(x=>(x.metric??x.id)==='outro');let sceneId=next.id,suffix=1;while(result.some(x=>x.id===sceneId))sceneId=next.id+'-story-'+suffix++;result.splice(outro<0?result.length:outro,0,{...next,id:sceneId});
  }
  return result;
 }
