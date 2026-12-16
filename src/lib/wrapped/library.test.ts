@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {buildTemplate,generateEdition,TEMPLATES,upgradeSeasonScenes,addStoryAwards} from './library';
+import {buildTemplate,generateEdition,TEMPLATES,upgradeSeasonScenes,addStoryAwards,addSeasonRecord} from './library';
 import {summarizeTeams,validateEdition,type Snapshot,type Brand,type Match} from './model';
 const brand=(n:number):Brand=>({name:'Team '+n,logo:'/assets/teams/team'+n+'.png',primary:'#123456',secondary:'#654321'});
 const ids=Array.from({length:12},(_,i)=>({id:i+1,brand:brand(i+1)}));
@@ -20,7 +20,7 @@ describe('Expanded Wrapped data and templates',()=>{
  });
  it('never substitutes unavailable data with fabricated values',()=>{
    for(const id of ['player','trades','faab','history','draft','bigtrades','expensivewaivers','luckiest','unluckiest'])expect(buildTemplate(id,snapshot)).toBeNull();
-   expect(TEMPLATES.length).toBe(57);
+   expect(TEMPLATES.length).toBe(58);
  });
  it('validates server editions and rejects duplicate scenes and invalid data',()=>{
    const edition={snapshot,scenes:generateEdition(snapshot)};
@@ -102,4 +102,12 @@ it('ranks One-Man Army using season totals, not a single week or another franchi
  const award=buildTemplate('carryjob',data)!;expect(award.playerId).toBe('123');expect(award.brand?.name).toBe('Team 1');expect(award.value).toBe((100/206*100).toFixed(1)+'%');expect(award.note).toContain('100.00 of 206.00 team points');
  expect(buildTemplate('carryjob',data,3)?.value).toBe((10/208*100).toFixed(1)+'%');
  expect(buildTemplate('carryjob',{...snapshot,extra:{carryJobs:data.extra!.carryJobs}})).toBeNull();
+});
+
+it('celebrates only a verified new regular-season scoring record',()=>{
+ const historical=['2023','2024','2025'].flatMap(season=>ids.map(t=>({season,teamName:t.brand.name,points:t.id===12&&season==='2025'?1986.46:1500+t.id,games:14,wins:7})));
+ const data:Snapshot={...snapshot,regularWeeks:2,teams:snapshot.teams.map(t=>({...t,points:t.id===1?2037.30:t.id===2?1994.90:1400})),extra:{historical}};
+ const record=buildTemplate('seasonrecord',data)!;expect(record.brand?.name).toBe('Team 1');expect(record.value).toBe('2,037.30');expect(record.note).toContain('Team 12 (2025)');expect(record.note).toContain('50.84');expect(record.record).toBe(true);
+ expect(buildTemplate('seasonrecord',data,2)).toBeNull();expect(buildTemplate('seasonrecord',{...data,regularWeeks:14})).toBeNull();expect(buildTemplate('seasonrecord',{...data,extra:{historical:historical.slice(1)}})).toBeNull();
+ const scenes=[buildTemplate('intro',data)!,buildTemplate('leader',data)!,buildTemplate('outro',data)!];const next=addSeasonRecord(scenes,data);expect(next.map(x=>x.metric)).toEqual(['intro','leader','seasonrecord','outro']);expect(addSeasonRecord(next,data)).toEqual(next);
 });
