@@ -53,7 +53,8 @@ export function createScenes(s: Snapshot, teamId?: number): Scene[] {
 
 export type Layout = 'cover'|'number'|'bars'|'duel'|'line'|'columns'|'award'|'podium'|'grid'|'timeline'|'ring'|'split'|'quote'|'record'|'closing';
 export type ExtraData = {
-  schemaVersion?: 2|3|4|5;
+  schemaVersion?: 2|3|4|5|6;
+  transactionCutoff?:string;
   pregameProjections?: {week:number;teamId:number;points:number}[];
   tradedPlayers?: {id:string;name:string;points:number;postTradePoints:number;firstTradeWeek:number;teamIds:number[];lastRosterId:number|null;tradeCount:number}[];
   benchHighs?:{id:string;name:string;teamId:number;week:number;points:number}[];
@@ -97,4 +98,16 @@ export function validateEdition(value:unknown): Edition {
   }
   if(JSON.stringify(d).length>700000)throw new Error('Edition is too large');
   return d;
+}
+
+// Every transaction-derived slide must come from a verified, date-bounded dataset.
+export const TRANSACTION_METRICS=['trades','waivers','faab','bigtrades','expensivewaivers','waiversteal','tradedplayer','tradefeature','tradefrenzy','quiet'] as const;
+export function hasTransactionCutoff(s:Snapshot):boolean{
+ const extra=s.extra;
+ return !!extra&&extra.schemaVersion===6&&typeof extra.transactionCutoff==='string'&&Number.isFinite(Date.parse(extra.transactionCutoff))&&Array.isArray(extra.transactions)&&Array.isArray(extra.waiverClaims)&&Array.isArray(extra.waiverReturns)&&Array.isArray(extra.tradedPlayers)&&!!extra.tradeValues;
+}
+export function completedBeforeCutoff(tx:{created:number;status_updated:number},cutoff:number):boolean{
+ if(!Number.isFinite(tx.created)||tx.created<=0||!Number.isFinite(cutoff))throw new Error('Missing transaction date');
+ const completed=Number.isFinite(tx.status_updated)&&tx.status_updated>0?Math.max(tx.created,tx.status_updated):tx.created;
+ return completed<cutoff;
 }
