@@ -85,6 +85,7 @@ const ADMIN_ITEMS: UserNavItem[] = [
   { id: 'admin.trades', label: 'Trades Admin', href: '/admin/trades' },
   { id: 'admin.suggestions', label: 'Suggestions Admin', href: '/admin/suggestions' },
   { id: 'admin.votes', label: 'Votes Admin', href: '/admin/votes' },
+  { id: 'admin.meetings', label: 'Meeting Studio', href: '/admin/meetings' },
   { id: 'admin.taxi', label: 'Taxi Admin', href: '/admin/taxi' },
   { id: 'admin.users', label: 'Users Admin', href: '/admin/users' },
 ];
