@@ -1,0 +1,9 @@
+'use client';
+import { useEffect,useState } from 'react';
+type Item={title:string;suggestionId:string;notes:string;category:string};
+const PLANNER='https://discord-meeting-app.vercel.app';
+export default function BallotHandoff(){
+ const [items,setItems]=useState<Item[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[sent,setSent]=useState(false);
+ useEffect(()=>{let live=true;fetch('/api/admin/meetings/ballot',{cache:'no-store'}).then(async r=>{if(!r.ok)throw Error('Could not load upcoming ballot. Verify your admin session.');const data=await r.json();if(!Array.isArray(data.items))throw Error('Invalid ballot data.');if(live)setItems(data.items);}).catch(e=>{if(live)setError(e.message);}).finally(()=>{if(live)setLoading(false);});return()=>{live=false};},[]);
+ return <main className="container mx-auto max-w-2xl p-6 space-y-4"><h1 className="text-2xl font-bold">Import upcoming ballot</h1><p>Send the current league ballot queue to your private meeting planner. This does not cast votes, publish ballots or change suggestion status.</p>{loading&&<p>Loading proposals…</p>}{error&&<p role="alert" className="text-red-500">{error}</p>}{!loading&&!error&&<><p>{items.length} proposals available.</p>{items.map(i=><article key={i.suggestionId} className="rounded border border-[var(--border)] p-3"><strong>{i.title}</strong><p className="text-sm text-[var(--muted)]">{i.category}</p></article>)}<button className="rounded bg-blue-700 px-4 py-2 text-white" onClick={()=>{if(!window.opener){setError('Open this page from the Discord Meeting App planner.');return;}window.opener.postMessage({type:'evw-ballot-items',items},PLANNER);setSent(true);}} disabled={sent}>{sent?'Sent to planner':'Send proposals to meeting planner'}</button>{sent&&<p>You can close this window.</p>}</>}</main>;
+}
