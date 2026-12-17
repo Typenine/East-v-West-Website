@@ -117,7 +117,7 @@ export default function SignInForm({ defaultNext = '/', onSuccess, variant = 'pa
       if (!r.ok) throw new Error('Invalid PIN');
       setAdminOpen(false);
       setAdminPin('');
-      router.push(defaultNext === '/admin/meetings' || defaultNext.startsWith('/admin/meetings?') ? defaultNext : '/admin/users');
+      router.push(defaultNext === '/admin/meetings' || defaultNext === '/admin/meetings/ballot-import' || defaultNext.startsWith('/admin/meetings?') ? defaultNext : '/admin/users');
     } catch (e) {
       setAdminError(e instanceof Error ? e.message : 'Admin login failed');
     } finally {
