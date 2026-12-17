@@ -669,6 +669,12 @@ export default function Navbar() {
                           </button>
                           <button
                             className={dropdownItemClass(false)}
+                            onClick={() => { setAccountMenuOpen(false); router.push('/admin/meetings'); }}
+                          >
+                            Admin: Meeting Studio
+                          </button>
+                          <button
+                            className={dropdownItemClass(false)}
                             onClick={() => { setAccountMenuOpen(false); router.push('/admin/taxi'); }}
                           >
                             Admin: Taxi
