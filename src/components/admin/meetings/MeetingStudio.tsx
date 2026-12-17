@@ -35,6 +35,9 @@ function normalize(value:unknown):Draft {
   const results:MeetingResult[]=Array.isArray(v.results)?v.results.slice(0,100).flatMap((entry:unknown)=>{if(!entry||typeof entry!=='object')return [];const q=entry as Partial<MeetingResult>;if(typeof q.question!=='string'||!Array.isArray(q.options)||!q.options.every(o=>typeof o==='string')||!q.tally||typeof q.tally!=='object')return [];const options=q.options.slice(0,10).map(o=>o.slice(0,100));const tally=Object.fromEntries(options.map((_,i)=>[String(i),Math.max(0,Math.min(12,Math.floor(Number(q.tally?.[String(i)])||0)))]));return [{question:q.question.slice(0,300),options,tally,total:Object.values(tally).reduce((a,b)=>a+b,0)}];}):[];
   return {id:crypto.randomUUID(),title:typeof v.title==='string'?v.title.slice(0,200):'EvW League Meeting',items,source:v.source==='test'?'test':v.source==='league'?'league':undefined,results};
 }
+function proposalItem(s:Suggestion,onBallot:boolean):Item {
+  return {...makeItem(proposalTitle(s).slice(0,200)),duration:600,category:(s.category||'Proposal').slice(0,100),notes:s.content.slice(0,4000),suggestionId:s.id,onBallot,preparedVote:{question:'Advance this proposal to a formal ballot?',options:['Yes','No','Abstain']}};
+}
 function download(draft:Draft) {
   const blob=new Blob([JSON.stringify({version:1,title:draft.title,items:draft.items,source:draft.source},null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='evw-meeting-agenda.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -55,6 +58,7 @@ export default function MeetingStudio(){
   const [seed,setSeed]=useState<BuilderState|null>(null);
   const [drag,setDrag]=useState<string|null>(null);
   const file=useRef<HTMLInputElement>(null);
+  const handoffDone=useRef(false);
   const [hydrated,setHydrated]=useState(false);
   useEffect(()=>{try{const data=JSON.parse(localStorage.getItem(STORAGE)||'{}');const active=data.active?normalize(data.active):fresh();setDraft(active);setSaved(Array.isArray(data.saved)?data.saved.slice(0,30).map((x:unknown)=>normalize(x)):[]);}catch{setDraft(fresh());}setHydrated(true);},[]);
   useEffect(()=>{if(hydrated&&draft){try{localStorage.setItem(STORAGE,JSON.stringify({active:draft,saved}));}catch{setError('Browser storage is full or unavailable. Export your agenda to keep a copy.');}}},[hydrated,draft,saved]);
@@ -63,8 +67,25 @@ export default function MeetingStudio(){
     try {const [s,p]=await Promise.all([fetch('/api/suggestions',{cache:'no-store'}),fetch('/api/admin/votes',{cache:'no-store'})]);if(!s.ok||!p.ok)throw new Error('Could not load the league suggestions and ballot queue.');const a=await s.json(),b=await p.json();if(!Array.isArray(a)||!Array.isArray(b))throw new Error('Invalid league data.');setSuggestions(a.filter((x:Suggestion)=>!x.status||x.status==='open'));setPolls(b);}catch(e){setError(e instanceof Error?e.message:'Unable to load league data.');}finally{setLoading(false);}
   }
   useEffect(()=>{void reload();},[]);
+  useEffect(()=>{
+    if(!hydrated||!draft||loading||error||handoffDone.current)return;
+    const url=new URL(window.location.href);
+    const requested=url.searchParams.get('importBallot');
+    if(!requested)return;
+    const ballot=upcomingBallot(suggestions,polls.map(x=>x.poll));
+    const seen=new Set(draft.items.map(i=>i.suggestionId));
+    const items=ballot.filter(s=>(requested==='all'||s.id===requested)&&!seen.has(s.id)).map(s=>proposalItem(s,true));
+    if(draft.items.length+items.length>100){setError('Adding these proposals would exceed the 100-item agenda limit.');return;}
+    handoffDone.current=true;
+    if(items.length){setUndo(old=>[...old.slice(-29),draft]);setDraft({...draft,items:[...draft.items,...items]});}
+    setNotice(items.length?'Added '+items.length+' ballot proposal(s).':'No new ballot proposals to add.');
+    url.searchParams.delete('importBallot');
+    window.history.replaceState(null,'',url.pathname+url.search+url.hash);
+  },[draft,hydrated,loading,error,suggestions,polls]);
   if(!draft)return <div className="p-6">Loading Meeting Studio…</div>;
   const queue=upcomingBallot(suggestions,polls.map(x=>x.poll),true);
+  const memberQueue=upcomingBallot(suggestions,polls.map(x=>x.poll));
+  const memberEligible=new Set(memberQueue.map(s=>s.id));
   const eligible=new Set(queue.map(x=>x.id));
   const imported=new Set(draft.items.map(x=>x.suggestionId));
   const available=suggestions.filter(s=>!imported.has(s.id)&&(filter!=='eligible'||eligible.has(s.id))&&[proposalTitle(s),s.category,s.content,s.proposerTeam].join(' ').toLowerCase().includes(search.toLowerCase()));
@@ -75,7 +96,7 @@ export default function MeetingStudio(){
   function edit(id:string,patch:Partial<Item>){commit({...draft!,items:draft!.items.map(x=>x.id===id?{...x,...patch}:x)});}
   function move(id:string,target:number){const list=[...draft!.items],idx=list.findIndex(x=>x.id===id);if(idx<0||target<0||target>=list.length||idx===target)return;const [item]=list.splice(idx,1);list.splice(target,0,item);commit({...draft!,items:list});}
   function add(title=''){if(draft!.items.length>=100)return;const i=makeItem(title);commit({...draft!,items:[...draft!.items,i]});setExpanded(old=>[...old,i.id]);}
-  function importSuggestions(ids:string[]){const chosen=suggestions.filter(s=>ids.includes(s.id)&&!imported.has(s.id)).slice(0,100-draft!.items.length);const items=chosen.map(s=>({...makeItem(proposalTitle(s)),duration:600,category:s.category||'Proposal',notes:s.content.slice(0,4000),suggestionId:s.id,onBallot:eligible.has(s.id),preparedVote:{question:'Advance this proposal to a formal ballot?',options:['Yes','No','Abstain']}}));commit({...draft!,items:[...draft!.items,...items]});setSelected([]);setNotice('Imported '+items.length+' suggestion(s).');}
+  function importSuggestions(ids:string[]){const byId=new Map(suggestions.map(s=>[s.id,s]));const seen=new Set(imported);const items:Item[]=[];for(const id of ids){const s=byId.get(id);if(!s||seen.has(id))continue;seen.add(id);items.push(proposalItem(s,memberEligible.has(id)));}if(draft!.items.length+items.length>100){setError('Adding these proposals would exceed the 100-item agenda limit.');return;}if(items.length)commit({...draft!,items:[...draft!.items,...items]});setSelected([]);setNotice(items.length?'Added '+items.length+' proposal(s) to the agenda.':'No new proposals to add.');}
   function saveTemplate(){if(!draft!.title.trim())return;setSaved(old=>[...old.filter(x=>x.title!==draft!.title),{...draft!,id:crypto.randomUUID()}].slice(-30));setNotice('Saved in this browser.');}
   function exportAgenda(){if(!draft!.title.trim()||draft!.items.some(i=>!i.title.trim()||i.preparedVote&&(!i.preparedVote.question.trim()||i.preparedVote.options.length<2||i.preparedVote.options.some(o=>!o.trim())||new Set(i.preparedVote.options.map(o=>o.trim())).size!==i.preparedVote.options.length))){setError('Give every item a title and every prepared vote a question and at least two distinct choices.');return;}download(draft!);setNotice('Agenda exported. Import this file in the Discord Activity Manage panel.');}
   function prepareBallot(){if(loading||!ready.length)return;const questions=ready.map(i=>({...newQuestion('yes_no'),text:i.title,description:i.notes,linkedSuggestionId:i.suggestionId!,thresholdType:'majority'}));setSeed({...initialBuilderState(),title:draft!.title+' • Formal ballot',questions:questions as BuilderState['questions']});}
@@ -85,7 +106,7 @@ export default function MeetingStudio(){
     {error&&<p role="alert" className="rounded border border-red-500/50 bg-red-500/10 p-3 text-sm">{error}</p>}{notice&&<p role="status" className="rounded border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm">{notice}</p>}
     {seed?<div className={card}><h2 className="text-xl font-semibold">Review formal ballot</h2><p className="text-sm text-[var(--muted)]">The existing ballot builder handles thresholds, eligibility and publication. Save as a draft until you are ready to publish.</p><CreatePollWizard suggestions={suggestions} suggestionsLoading={loading} initialState={seed} onCancel={()=>setSeed(null)} onCreated={()=>{setSeed(null);setNotice('Ballot saved. Manage it in Votes Admin.');void reload();}}/></div>:
     <>
-    <section className={card}><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs uppercase text-[var(--muted)]">Agenda preparation</p><p className="text-2xl font-bold tabular-nums">{Math.floor(total/3600)}h {Math.floor(total%3600/60)}m <span className="text-sm font-normal text-[var(--muted)]">· {draft.items.length} items</span></p></div><div className="flex flex-wrap gap-2"><button className={btn} onClick={()=>{if(confirm('Start a new agenda? Export or save the current agenda first.'))commit(fresh());}}>New</button><button className={btn} disabled={!undo.length} onClick={()=>{const prior=undo[undo.length-1];if(prior){setDraft(prior);setUndo(old=>old.slice(0,-1));}}}>Undo</button><button className={btn} onClick={saveTemplate}>Save template</button><button className={primary} onClick={exportAgenda}>Export to Discord</button><button className={btn} onClick={()=>file.current?.click()}>Import agenda / meeting record</button><input type="file" hidden ref={file} accept=".json,application/json" onChange={async e=>{try{const f=e.target.files?.[0];if(!f)return;if(f.size>1000000)throw new Error('Meeting file is too large.');const next=normalize(JSON.parse(await f.text()));commit(next);setNotice('Meeting file loaded. Review any items marked for the ballot.');}catch(err){setError(err instanceof Error?err.message:'Invalid file.');}finally{e.target.value='';}}}/></div></div>
+    <section className={card}><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs uppercase text-[var(--muted)]">Agenda preparation</p><p className="text-2xl font-bold tabular-nums">{Math.floor(total/3600)}h {Math.floor(total%3600/60)}m <span className="text-sm font-normal text-[var(--muted)]">· {draft.items.length} items</span></p></div><div className="flex flex-wrap gap-2"><button className={btn} onClick={()=>{if(confirm('Start a new agenda? Export or save the current agenda first.'))commit(fresh());}}>New</button><button className={btn} disabled={!undo.length} onClick={()=>{const prior=undo[undo.length-1];if(prior){setDraft(prior);setUndo(old=>old.slice(0,-1));}}}>Undo</button><button className={btn} onClick={saveTemplate}>Save template</button><button className={primary} disabled={loading||!!error} onClick={()=>importSuggestions(memberQueue.map(s=>s.id))}>Import Upcoming Ballot</button><button className={btn} onClick={exportAgenda}>Export to Discord</button><button className={btn} onClick={()=>file.current?.click()}>Import agenda / meeting record</button><input type="file" hidden ref={file} accept=".json,application/json" onChange={async e=>{try{const f=e.target.files?.[0];if(!f)return;if(f.size>1000000)throw new Error('Meeting file is too large.');const next=normalize(JSON.parse(await f.text()));commit(next);setNotice('Meeting file loaded. Review any items marked for the ballot.');}catch(err){setError(err instanceof Error?err.message:'Invalid file.');}finally{e.target.value='';}}}/></div></div>
     <label className="block text-sm font-medium">Meeting name<input className={field} value={draft.title} maxLength={200} onChange={e=>setDraft({...draft,title:e.target.value})}/></label>
     {saved.length>0&&<div className="flex flex-wrap gap-2"><span className="self-center text-xs text-[var(--muted)]">Saved templates (this browser)</span>{saved.map(t=><div key={t.id} className="flex"><button className={btn} onClick={()=>{if(confirm('Load saved template?'))commit({...t,id:crypto.randomUUID(),items:t.items.map(i=>({...i,id:crypto.randomUUID()}))});}}>{t.title}</button><button className={btn} aria-label={'Delete '+t.title} onClick={()=>setSaved(old=>old.filter(x=>x.id!==t.id))}>×</button></div>)}</div>}</section>
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
